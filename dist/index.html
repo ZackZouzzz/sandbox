@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#181b17">
+  <meta name="description" content="在三国沙盘中开垦农田、采集材料、扩建主城、训练士兵和招募武将。">
+  <title>三国 · 起势</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+  <script src="ui.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./" aria-label="三国起势首页"><span class="seal">勢</span><span><strong>三国<span class="dot"> · </span>起势</strong><small>城池经营沙盘</small></span></a>
+    <div class="resources" id="resources" aria-label="仓库资源"></div>
+    <div class="top-extra" id="save-status">本地存档</div>
+  </header>
+  <main class="shell">
+    <div class="workspace">
+      <section class="map" aria-label="青川城沙盘">
+        <img src="map.jpg" alt="河湾山谷中的青川城、金色农田、林场、采石场和营帐" draggable="false" fetchpriority="high">
+        <div class="map-vignette"></div>
+        <div class="map-title"><span class="locator">◈</span><div><small>领地沙盘</small><strong>青川城</strong></div></div>
+        <div class="map-level" id="map-level"></div>
+        <div id="markers"></div>
+        <div class="map-caption"><span></span> 选择地标经营领地</div>
+        <div class="map-region">青 川 河 谷</div>
+      </section>
+      <aside class="panel" aria-label="领地管理">
+        <div class="tabs" id="tabs" role="tablist" aria-label="领地菜单">
+          <button id="tab-build" role="tab" aria-controls="pane" aria-selected="true" data-tab="build">领地</button>
+          <button id="tab-heroes" role="tab" aria-controls="pane" aria-selected="false" data-tab="heroes" tabindex="-1">武将</button>
+          <button id="tab-draw" role="tab" aria-controls="pane" aria-selected="false" data-tab="draw" tabindex="-1">招贤</button>
+        </div>
+        <section id="pane" class="pane" role="tabpanel" aria-labelledby="tab-build" tabindex="0"></section>
+      </aside>
+    </div>
+    <div class="lower">
+      <section class="objective" aria-label="发展目标" id="objective"></section>
+      <section class="chronicle" aria-label="领地动态"><div class="chronicle-heading"><span>◇</span> 领地动态</div><div id="chronicle" class="chronicle-entry"></div></section>
+    </div>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>
