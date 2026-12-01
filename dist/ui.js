@@ -1,5 +1,6 @@
 (() => {
   const g = globalThis.Sanguo;
+  const battle = globalThis.SanguoBattleView;
   const {resources, buildings, heroes, tasks, state} = g;
   const $ = id => document.getElementById(id);
   const pane = $('pane');
@@ -23,6 +24,7 @@
   let selected = 'town';
   let tab = 'build';
   let toastTimer;
+  let lastBattleFrame = '';
 
   function countdown(id, now) {
     const job = state.jobs[id];
@@ -95,15 +97,19 @@
       (state.owned.length?'<div class="section">'+button('查看武将名册','go-heroes',false,true)+'</div>':'');
   }
   function updatePane(now, animate=false) {
+    if (tab==='battle') lastBattleFrame = battle.tick(now);
     const focus = pane.contains(document.activeElement) ? document.activeElement : null;
     const focusId = focus?.id;
     const action = focus?.dataset.action;
     const hero = focus?.dataset.hero;
     const scroll = pane.scrollTop;
-    pane.innerHTML = tab==='build'?buildingPane(now):tab==='heroes'?heroesPane():drawPane(animate);
+    const battleAction = focus?.dataset.battle;
+    const views = {build:()=>buildingPane(now),heroes:heroesPane,draw:()=>drawPane(animate),battle:()=>battle.render(now)};
+    pane.innerHTML = views[tab]();
     pane.scrollTop = scroll;
     if (focus && focus!==pane) {
-      const restored = focusId ? $(focusId) : Array.from(pane.querySelectorAll('[data-action]')).find(el=>el.dataset.action===action && el.dataset.hero===hero);
+      const restored = focusId ? $(focusId) : battleAction ? pane.querySelector('[data-battle="'+battleAction+'"]') :
+        Array.from(pane.querySelectorAll('[data-action]')).find(el=>el.dataset.action===action && el.dataset.hero===hero);
       (restored && !restored.disabled ? restored : pane).focus({preventScroll:true});
     }
   }
@@ -131,6 +137,7 @@
       (goal?goal.description:'青川城已达三级，可继续经营领地')+'</small></div>'+
       (goal?'<span class="reward">'+icon('ticket')+goal.reward+'</span>':'');
     updateMarkers(now);
+    battle.updateMap(now,tab==='battle');
     updatePane(now,animate);
   }
   function switchTab(next, focus=false) {
@@ -146,12 +153,15 @@
     update(Date.now());
   }
   tabs.addEventListener('keydown', event => {
-    const list=['build','heroes','draw'];
-    const move={ArrowLeft:(list.indexOf(tab)+2)%3,ArrowRight:(list.indexOf(tab)+1)%3,Home:0,End:2};
+    const list=['build','heroes','draw','battle'];
+    const move={ArrowLeft:(list.indexOf(tab)+list.length-1)%list.length,ArrowRight:(list.indexOf(tab)+1)%list.length,Home:0,End:list.length-1};
     if (event.key in move) {
       event.preventDefault();
       switchTab(list[move[event.key]],true);
     }
+  });
+  pane.addEventListener('input', event => {
+    if (event.target.id==='battle-count') battle.updateCount(event.target);
   });
   document.addEventListener('click', event => {
     const el = event.target.closest('button');
@@ -162,6 +172,35 @@
       return switchTab('build');
     }
     const now = Date.now();
+    if (el.dataset.target) {
+      battle.pickTarget(el.dataset.target);
+      if (tab==='battle') update(now);
+      else switchTab('battle');
+      if (el.classList.contains('enemy-marker') && matchMedia('(max-width: 760px)').matches) {
+        tabs.scrollIntoView({block:'start'});
+      }
+      return;
+    }
+    if (el.dataset.formation) {
+      battle.pickFormation(el.dataset.formation);
+      return updatePane(now);
+    }
+    if (el.dataset.report!==undefined) {
+      battle.startReplay(Number(el.dataset.report),now);
+      return updatePane(now);
+    }
+    if (el.dataset.battle) {
+      if (el.dataset.battle==='camp') {
+        selected='camp';
+        return switchTab('build',true);
+      }
+      const message = battle.control(el.dataset.battle,now);
+      if (message) {
+        update(now);
+        showMessage(message);
+      } else updatePane(now);
+      return;
+    }
     const action = el.dataset.action;
     if (action==='go-draw') return switchTab('draw',true);
     if (action==='go-heroes') return switchTab('heroes',true);
@@ -169,19 +208,37 @@
     const message = operations[action]?.();
     if (!message) return;
     update(now,action==='draw');
+    showMessage(message);
+  });
+  function showMessage(message) {
     $('toast').textContent = message;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(()=>$('toast').textContent='',2800);
-  });
+  }
   buildMarkers();
+  battle.buildMarkers();
+  g.settleBattle();
   update(Date.now());
   let lastTimer = '';
   setInterval(() => {
     const now = Date.now();
+    const settlement = g.settleBattle(now);
+    if (settlement) {
+      update(now);
+      showMessage(settlement);
+    }
+    if (state.mission) battle.updateMap(now,tab==='battle');
+    if (tab==='battle') {
+      const frame = battle.tick(now);
+      if (frame!==lastBattleFrame) {
+        lastBattleFrame = frame;
+        if (frame!=='setup') updatePane(now);
+      }
+    }
     const timer = Object.keys(state.jobs).map(id=>id+countdown(id,now)).join('|');
     if (timer===lastTimer) return;
     lastTimer = timer;
     updateMarkers(now);
     if (tab==='build') updatePane(now);
-  },250);
+  },125);
 })();

@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#181b17">
-  <meta name="description" content="在三国沙盘中开垦农田、采集材料、扩建主城、训练士兵和招募武将。">
+  <meta name="description" content="在三国沙盘中经营城池、招募武将、布阵出征并回放战斗。">
   <title>三国 · 起势</title>
   <link rel="stylesheet" href="style.css">
-  <script src="game.js" defer></script>
-  <script src="ui.js" defer></script>
+  <link rel="stylesheet" href="battle.css">
+  <script src="battle.js" defer></script>
+  <script src="game.js?v=2" defer></script>
+  <script src="battle-ui.js" defer></script>
+  <script src="ui.js?v=2" defer></script>
 </head>
 <body>
   <header class="top">
@@ -23,7 +26,12 @@
         <div class="map-vignette"></div>
         <div class="map-title"><span class="locator">◈</span><div><small>领地沙盘</small><strong>青川城</strong></div></div>
         <div class="map-level" id="map-level"></div>
+        <div class="battle-map" id="battle-map" aria-hidden="true" hidden>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="55" y1="48" x2="55" y2="48"></line></svg>
+          <span class="army-pin">军</span>
+        </div>
         <div id="markers"></div>
+        <div id="battle-markers"></div>
         <div class="map-caption"><span></span> 选择地标经营领地</div>
         <div class="map-region">青 川 河 谷</div>
       </section>
@@ -32,6 +40,7 @@
           <button id="tab-build" role="tab" aria-controls="pane" aria-selected="true" data-tab="build">领地</button>
           <button id="tab-heroes" role="tab" aria-controls="pane" aria-selected="false" data-tab="heroes" tabindex="-1">武将</button>
           <button id="tab-draw" role="tab" aria-controls="pane" aria-selected="false" data-tab="draw" tabindex="-1">招贤</button>
+          <button id="tab-battle" role="tab" aria-controls="pane" aria-selected="false" data-tab="battle" tabindex="-1">出征</button>
         </div>
         <section id="pane" class="pane" role="tabpanel" aria-labelledby="tab-build" tabindex="0"></section>
       </aside>

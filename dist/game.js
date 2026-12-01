@@ -21,23 +21,25 @@
   const tasks = [
     {name:'开垦屯田', description:'在农田完成一次收割', reward:'1 枚招贤令', done:s=>s.harvests>=1},
     {name:'扩建青川', description:'将主城升至 2 级', reward:'2 枚招贤令', done:s=>s.levels.town>=2},
-    {name:'点兵成军', description:'军中累计入伍 16 名士兵', reward:'1 枚招贤令', done:s=>s.wallet.troops>=16},
+    {name:'点兵成军', description:'军中累计入伍 16 名士兵', reward:'1 枚招贤令', done:s=>s.recruited>=16},
     {name:'城池初成', description:'将主城升至 3 级', reward:'2 枚招贤令', done:s=>s.levels.town>=3}
   ];
   const taskRewards = [1,2,1,2];
+  const combat = globalThis.SanguoBattle;
   const key = 'sanguo-rise-v1';
   const newGame = () => ({
     wallet: {food:150,wood:110,stone:80,orders:2,troops:0},
     levels: Object.fromEntries(Object.keys(buildings).map(id=>[id,1])),
     jobs: {}, owned: [], stations: {}, draws: 0, harvests: 0, task: 0,
-    lastDraw: null, log: '青川城已就绪。可从农田播种，或到招贤处请一位武将。'
+    lastDraw: null, mission: null, reports: [], recruited: 0,
+    log: '青川城已就绪。可从农田播种，或到招贤处请一位武将。'
   });
   let saveAvailable = true;
   function read() {
     try {
       const raw = globalThis.localStorage.getItem(key);
       const data = raw && JSON.parse(raw);
-      if (data?.wallet && data?.levels) return {...newGame(), ...data};
+      if (data?.wallet && data?.levels) return {...newGame(), ...data, recruited: data.recruited ?? data.wallet.troops};
     } catch { saveAvailable = false; }
     return newGame();
   }
@@ -82,6 +84,7 @@
       const amount = job.type==='troops' ? Math.min(job.amount, troopCap()-state.wallet.troops) : job.amount;
       state.wallet[job.type] += amount;
       if (id==='farm') state.harvests++;
+      if (id==='camp') state.recruited += amount;
       delete state.jobs[id];
       return complete(collect + ' · ' + resources[job.type][0] + ' +' + amount);
     }
@@ -127,5 +130,22 @@
     state.stations[hero.station] = index;
     return complete(hero.name + '已派驻' + buildings[hero.station].name);
   }
-  globalThis.Sanguo = {resources,buildings,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,get saveAvailable(){return saveAvailable;}};
+  function deploy(targetId, formation, count, now = Date.now(), random = Math.random) {
+    if (state.mission || !Object.hasOwn(combat.targets,targetId) || !Object.hasOwn(combat.formations,formation) ||
+        !Number.isInteger(count) || count<combat.MIN_TROOPS || count>state.wallet.troops) return '';
+    state.mission = combat.create(count,formation,targetId,now,random);
+    return complete('青川城派出 '+count+' 名士兵，正前往'+combat.targets[targetId].name);
+  }
+  function settleBattle(now = Date.now()) {
+    const mission = state.mission;
+    if (!mission || now<mission.end) return '';
+    const losses = mission.count-mission.player;
+    state.wallet.troops -= losses;
+    for (const [id,amount] of Object.entries(mission.loot)) state.wallet[id] += amount;
+    state.reports = [mission,...state.reports].slice(0,12);
+    state.mission = null;
+    return complete(combat.targets[mission.targetId].name+' · '+combat.outcomes[mission.outcome]+
+      ' · '+(mission.player?'归营 '+mission.player+' 人':'队伍已全军覆没')+' · 战报已存档');
+  }
+  globalThis.Sanguo = {resources,buildings,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,deploy,settleBattle,get saveAvailable(){return saveAvailable;}};
 })();
