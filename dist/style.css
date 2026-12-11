@@ -52,4 +52,16 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 @media(max-width:760px){.top{grid-template-columns:1fr auto;padding:12px 16px;gap:11px}.resources{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}.resource{min-width:0}.seal{width:38px;height:39px}.brand strong{font-size:1.45rem}.shell{padding:10px}.workspace,.lower{display:flex;flex-direction:column;gap:10px}.map{height:clamp(310px,65vw,470px);min-height:0}.pane{overflow:visible}.lower{margin-top:10px}.map-title{top:12px;left:12px}.map-level{right:10px;top:12px}.map-caption,.map-region{bottom:9px}.map-caption{left:10px}.map-region{right:10px}.map-title strong{font-size:1.65rem}.marker{padding:5px 7px;min-height:39px;font-size:.81rem}.marker .icon{width:15px;height:15px}.marker small{font-size:.68rem}.build-row{min-height:40px}}
 @media(max-width:400px){.resource{grid-template-columns:14px 1fr;column-gap:4px;padding:5px 4px}.resource .icon{width:14px;height:14px}.resource strong{font-size:.85rem}.resource small{font-size:.67rem}.marker{gap:4px;padding:4px 6px}.map-region{display:none}.objective{padding:9px;gap:7px}}
 @media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;scroll-behavior:auto!important}}
+.building-site{position:absolute;z-index:2;transform:translateX(-50%);width:20%;height:24%;display:flex;align-items:flex-end;justify-content:center;padding:0 0 8px;border:0;background:transparent;touch-action:manipulation}
+.building-site[data-building=town]{width:26%;height:30%}
+.building-site .building-art{width:100%;height:100%;object-fit:contain;object-position:bottom;transform:scale(var(--site-scale,1));transform-origin:bottom;filter:drop-shadow(1px 3px 2px #171c1373);pointer-events:none}
+.site-label{position:absolute;bottom:0;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:3px 9px;border:1px solid #a48b64;border-radius:4px;background:#242519ee;box-shadow:0 2px 5px #141a1277;color:#f6e9c9;white-space:nowrap;font-size:.82rem;line-height:1.35}
+.site-label small{color:#e5ca91;font-size:.72rem}.site-label .ready{width:6px;height:6px;border-radius:50%;background:#f7d18a}
+.building-site:is(:hover,[aria-pressed=true]) .site-label{border-color:#f1ce86;background:#483522;box-shadow:0 0 0 2px #ebc36d49}
+.building-profile,.expansion-preview{display:flex;align-items:center;gap:14px;background:radial-gradient(ellipse at 20% 92%,#61573b 0%,#393c2d 38%,#25291f 82%);border:1px solid #565640;border-radius:5px;padding:6px 12px}
+.building-profile img{width:91px;height:78px;object-fit:contain}.building-profile small,.expansion-preview small{color:var(--gold);font-size:.74rem}
+.building-profile h1{margin:2px 0 0;font:700 1.55rem/1.25 KaiTi,STKaiti,"Songti SC",serif}
+.expansion-preview{background:#262b21;gap:10px;padding:5px 8px}.expansion-preview img{width:68px;height:57px;object-fit:contain}
+.expansion-preview strong,.expansion-preview span{display:block}.expansion-preview strong{font-size:.88rem}.expansion-preview span{color:var(--muted);font-size:.76rem}
+@media(max-width:760px){.building-site{width:24%;height:23%}.building-site[data-building=town]{width:27%;height:27%}.site-label{padding:2px 5px;font-size:.75rem}.site-label small{font-size:.65rem}}
 

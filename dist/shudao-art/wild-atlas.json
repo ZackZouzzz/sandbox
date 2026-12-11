@@ -1,0 +1,37 @@
+{
+  "size": [
+    1840,
+    880
+  ],
+  "bounds": [
+    101,
+    27,
+    124,
+    38
+  ],
+  "terrain": "terrain-overview.webp",
+  "home": {
+    "geo": [
+      104.1,
+      30.7
+    ],
+    "width": 70,
+    "image": "../assets/buildings/town-4.webp"
+  },
+  "sites": {},
+  "road": [],
+  "patrolRoad": [],
+  "monsters": {
+    "raider": "../assets/buildings/camp-1.webp",
+    "brigand": "../assets/buildings/camp-3.webp",
+    "rebel": "../assets/buildings/camp-6.webp",
+    "vanguard": "../assets/buildings/camp-8.webp",
+    "chief": "../assets/buildings/town-10.webp"
+  },
+  "flags": {
+    "ally": "#67e4c6",
+    "other": "#e28684",
+    "patrol": "#deb568"
+  },
+  "tileMap": "world-tiles.json"
+}

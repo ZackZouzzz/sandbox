@@ -1,0 +1,41 @@
+#realm-map .atlas-leaders{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:visible}
+#realm-map:not([data-mode=world]) .atlas-leaders{display:none}
+.atlas-leaders line{stroke:#fff1c7;stroke-width:1.5;filter:drop-shadow(0 1px 1px #26372c)}
+.atlas-leaders image{filter:drop-shadow(1px 2px 1px #293b2caa)}
+#realm-map[data-mode=world] .map-vignette{background:linear-gradient(160deg,#172f2db8,transparent 29%),linear-gradient(0deg,#12292481,transparent 15%)}
+#realm-map[data-mode=world] #battle-markers .marker{
+  transform:translate(calc(-50% + var(--label-x,0px)),calc(-50% + var(--label-y,0px)));
+  min-height:33px;gap:4px;padding:3px 8px;border:1px solid #b4a488;border-radius:3px;
+  color:#fff0ce;background:#213533ed;box-shadow:0 2px 5px #14231c66;font-size:.81rem}
+#realm-map[data-mode=world] #battle-markers .region-marker{font:600 1rem/1.25 KaiTi,serif;border-bottom:2px solid #d4b26d}
+#realm-map[data-mode=world] #battle-markers .campaign-marker{background:#603a2feF;border-color:#d4a77b}
+#realm-map[data-mode=world] #battle-markers .controlled{background:#244b41;color:#e2ffdb}
+#realm-map[data-mode=world] #battle-markers .marker[aria-pressed=true]{background:#f2d6a0;color:#25312a;border-color:#fff3cd;box-shadow:0 0 0 2px #5d4631}
+#realm-map[data-mode=world] .marker[aria-pressed=true] :is(.pin-name,.map-pin-symbol,small){color:#273a30}
+#realm-map .map-title{pointer-events:none;z-index:2}
+#realm-map .site-label{background:#243831f2;border-color:#c3ae7c;border-radius:2px}
+#realm-map .army-pin:not(.convoy-cart){width:37px;height:24px;font-size:11px;border-radius:2px 8px 8px 2px;background:#893f34}
+#realm-map[data-mode=world] .map-modes{background:#172d2cef;border-color:#8b866b}
+#realm-map #geography-labels span{font-size:.89rem;color:#f6e5c1;text-shadow:1px 1px 2px #223b32,-1px -1px 2px #223b32}
+@media(max-width:760px){
+  #realm-map[data-mode=world]{height:clamp(370px,51svh,460px)}
+  #realm-map .map-modes{max-width:calc(100% - 12px);flex-wrap:nowrap;overflow-x:auto;left:6px;bottom:6px}
+  #realm-map .map-modes button{white-space:nowrap;min-height:40px;font-size:.73rem;padding-inline:5px}
+  #realm-map #world-overview{order:-1}
+  #realm-map[data-mode=world] #battle-markers .marker{min-height:36px;padding-inline:5px;font-size:.75rem}
+  #realm-map[data-mode=world] #battle-markers .region-marker{min-height:42px;font-size:.86rem}
+  #realm-map .resource-marker .map-pin-symbol{display:none}
+  #realm-map #world-legend{display:none}
+}
+@media(prefers-reduced-motion:reduce){#realm-map .army-pin{transition:none}}
+
+
+@media(max-width:760px){
+  #realm-map:not([data-mode=world]){height:clamp(345px,46svh,414px)}
+  #realm-map:not([data-mode=world]) #pin-bandits{transform:translate(-50%,-92%)}
+  #realm-map[data-mode=world]:not(.atlas-detail){height:clamp(286px,38svh,335px)}
+}
+
+#crossing-freight{position:absolute;width:clamp(28px,5%,46px);height:auto;z-index:1;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 1px #223d40)}
+@media(prefers-reduced-motion:no-preference){#crossing-freight:not([hidden]){animation:freight-sail 9s ease-in-out infinite alternate}}
+@keyframes freight-sail{from{transform:translate(-75%,-35%)}to{transform:translate(-15%,-75%)}}

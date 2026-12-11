@@ -1,0 +1,52 @@
+import {test,expect} from '@playwright/test'
+
+test('横江战报改编、按实际统兵补兵、刷新并确认出征',async({page},info)=>{
+  await page.goto('/')
+  await page.waitForSelector('#marker-town img',{state:'attached'})
+  await page.evaluate(()=>{
+    const g=(window as any).Sanguo,b=(window as any).SanguoBattle
+    const r=b.create(100,'wedge','huochuan',123,()=>.3,0,{spear:42,horse:24,engineer:16,bow:18})
+    Object.assign(g.state,{reports:[r],guideDone:true,owned:[1],units:{spear:8,horse:8,engineer:5,bow:9}})
+    g.state.levels.town=3
+    Object.assign(g.state.wallet,{food:200,wood:200,troops:30})
+    localStorage.setItem('sanguo-rise-v1',JSON.stringify(g.state))
+  })
+  const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sanguo-rise-v1')!))
+  await page.reload()
+  await page.locator('#tab-battle').click();await page.locator('#report-0').click()
+  await page.locator('[data-battle=red-lab]').click()
+  const lab=page.locator('.red-lab')
+  await lab.locator('[data-red-op=preset][value=volley]').click()
+  await lab.locator('[data-red-op=formation][value=square]').click()
+  await lab.getByRole('button',{name:'按此打法备战',exact:true}).click()
+  const pane=page.getByRole('region',{name:'横江备战草案'})
+  await expect(pane).toContainText('拟出征 32 人')
+  await expect(pane).toContainText('弓兵 2 人')
+  await expect(pane.locator('[data-prep=confirm]')).toBeDisabled()
+  const draft=(await state()).preparation
+  expect(draft).toMatchObject({target:'huochuan',formation:'square',team:[1],army:{spear:8,horse:8,engineer:5,bow:11}})
+  await pane.screenshot({path:info.outputPath('preparation.png')})
+  await page.locator('[data-prep=camp][data-unit=bow]').click()
+  await page.locator('[data-action=prep-train]').click()
+  await expect.poll(async()=>(await state()).jobs.camp?.amount).toBe(2)
+  await page.reload();await page.locator('[data-prep=open]').first().click()
+  expect((await state()).preparation).toEqual(draft)
+  await page.locator('[data-prep=camp][data-unit=bow]').click()
+  await page.locator('[data-action=prep-collect]').click()
+  await expect(pane.locator('[data-prep=confirm]')).toBeDisabled()
+  await page.evaluate(()=>{
+    const key='sanguo-rise-v1',s=JSON.parse(localStorage.getItem(key)!)
+    s.owned=[1,2,3];s.expeditionTeams={0:s.owned}
+    localStorage.setItem(key,JSON.stringify(s))
+  })
+  await page.reload();await page.locator('[data-prep=open]').first().click()
+  await pane.locator('[data-prep=team][data-slot="0"]').click()
+  await expect(pane.locator('[data-prep=confirm]')).toBeEnabled()
+  expect((await state()).mission).toBeNull()
+  await pane.locator('[data-prep=confirm]').click()
+  await expect.poll(async()=>(await state()).mission?.targetId).toBe('huochuan')
+  const s=await state()
+  expect(s.preparation).toBeNull()
+  expect(s.mission).toMatchObject({targetId:'huochuan',army:draft.army,formation:'square',count:32})
+  expect(s.mission.team.map((x:any)=>x.index)).toEqual([1,2,3])
+})

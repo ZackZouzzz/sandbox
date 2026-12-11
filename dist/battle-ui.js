@@ -2,65 +2,243 @@
   const g = globalThis.Sanguo;
   const b = globalThis.SanguoBattle;
   const {state} = g;
-  const {formations, targets, outcomes, MIN_TROOPS, ROUND_MS} = b;
-  let chosen = 'bandits';
+  const {formations, targets, landTypes, regions, mapBounds, overviewLabels, outcomes, MIN_TROOPS, ROUND_MS, unitTypes, unitIds} = b;
+  const media = globalThis.SanguoMedia;
+  const selections = {town:'bandits'};
+  let mapMode = 'town';
+  let region = null;
   let formation = 'wedge';
-  let count = null;
+  let selectedArmy = null;
+  let commanderChoice;
   let replay = null;
   const map = document.getElementById('battle-map');
   const mapPins = document.getElementById('battle-markers');
   const line = map.querySelector('line');
-  const army = map.querySelector('.army-pin');
-  const [originX,originY] = g.buildings.town.pos;
+  const armyPin = map.querySelector('.army-pin');
+  const inWorld = target => Boolean(target.region || target.archived);
+  const currentTarget = () => selections[mapMode==='town'?'town':region];
+  const label = target => target.land ? target.level+' 级'+target.kind : target.kind;
+  function project([longitude,latitude], bounds=mapBounds) {
+    const [west,south,east,north] = bounds;
+    return [(longitude-west)/(east-west)*100,(north-latitude)/(north-south)*100];
+  }
+  const position = ([x,y]) => 'left:'+x+'%;top:'+y+'%';
 
   function buildMarkers() {
-    mapPins.innerHTML = Object.entries(targets).map(([id,target]) =>
-      '<button class="marker enemy-marker" id="pin-'+id+'" data-target="'+id+'" aria-pressed="false" style="left:'+target.pos[0]+'%;top:'+target.pos[1]+'%"><span aria-hidden="true">⚑</span> '+target.name+' <small>'+target.kind+'</small></button>'
-    ).join('');
+    mapPins.innerHTML = Object.entries(targets).filter(([,target])=>!target.archived).map(([id,target]) => {
+      const sign = target.land ? landTypes[target.land].sign : target.campaign?'关':'⚑';
+      const point = target.region ? project(target.geo,regions[target.region].bounds) : target.pos;
+      const style = target.land?' resource-marker '+target.land:target.campaign?' campaign-marker':'';
+      return '<button class="marker enemy-marker'+style+'" id="pin-'+id+'" data-target="'+id+'" aria-pressed="false" style="'+position(point)+'" '+(target.region?'hidden ':'')+
+        'aria-label="'+target.name+'，'+label(target)+(target.enemy?'，'+target.enemy:'')+'"><span class="map-pin-symbol" aria-hidden="true">'+sign+'</span><span class="pin-name">'+target.name+'</span><small>'+(target.land?'Lv.'+target.level:target.kind)+'</small></button>';
+    }).join('')+Object.entries(regions).map(([id,item])=>
+      '<button class="marker region-marker" data-region="'+id+'" hidden style="'+position(project(item.pin))+'">'+item.name+'</button>'
+    ).join('')+'<span class="world-origin" id="world-origin" hidden></span>';
+  }
+
+  function selectMap(mode) {
+    mapMode = mode;
+    const world = mode==='world';
+    const realm = document.getElementById('realm-map');
+    realm.dataset.mode = mode;
+    const area = regions[region];
+    realm.classList.toggle('atlas-detail',world&&Boolean(area));
+    realm.setAttribute('aria-label',world?'三国世界地图':'青川城沙盘');
+    document.getElementById('town-map-image').hidden = world;
+    const image = document.getElementById('world-map-image');
+    image.hidden = !world;
+    const bounds = area?.bounds || mapBounds;
+    const [left,top] = project([bounds[0],bounds[3]]);
+    const [right,bottom] = project([bounds[2],bounds[1]]);
+    const width = right-left;
+    const height = bottom-top;
+    Object.assign(image.style,{left:(-left/width*100)+'%',top:(-top/height*100)+'%',width:(10000/width)+'%',height:(10000/height)+'%'});
+    document.getElementById('map-kicker').textContent = world?(area?.landmark||'汉末三国 · 地理总览'):'领地沙盘';
+    document.getElementById('map-name').textContent = world?(area?.name||'三国舆图'):'青川城';
+    document.getElementById('map-level').hidden = world;
+    document.getElementById('markers').hidden = world;
+    const origin = document.getElementById('world-origin');
+    origin.hidden = !world || !area;
+    if (area) {
+      origin.textContent = area.originName;
+      origin.style.cssText = position(project(area.origin,bounds));
+    }
+    const labels = document.getElementById('geography-labels');
+    labels.hidden = !world;
+    labels.innerHTML = (area?.labels||overviewLabels).map(([name,x,y])=>'<span style="'+position(project([x,y], bounds))+'">'+name+'</span>').join('');
+    document.getElementById('world-overview').hidden = !world || !area;
+    document.getElementById('world-legend').hidden = !world || !area;
+    document.querySelectorAll('[data-map-mode]').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.mapMode===mode)));
+    for (const item of mapPins.querySelectorAll('button[data-target]')) {
+      const target = targets[item.dataset.target];
+      item.hidden = world ? !region || target.region!==region : inWorld(target);
+    }
+    for (const item of mapPins.querySelectorAll('button[data-region]')) item.hidden = !world || Boolean(region);
+    replay = null;
+  }
+  function selectRegion(id) {
+    region = Object.hasOwn(regions,id) ? id : null;
+    if (region && !selections[region]) selections[region] = Object.keys(targets).find(key=>targets[key].region===region);
+    selectMap('world');
   }
 
   function updateMap(now, active) {
-    for (const item of mapPins.querySelectorAll('button')) {
-      item.setAttribute('aria-pressed', String(active && item.dataset.target===(state.mission?.targetId ?? chosen)));
+    for (const item of mapPins.querySelectorAll('button[data-target]')) {
+      const id = item.dataset.target;
+      item.setAttribute('aria-pressed', String(active && !item.hidden && id===(state.mission?.targetId ?? currentTarget())));
+      item.classList.toggle('controlled',Object.hasOwn(state.territory,id)||Boolean(state.campaign[id]));
     }
     const mission = state.mission;
-    map.hidden = !mission;
-    if (!mission) return;
+    const target = mission && targets[mission.targetId];
+    map.hidden = !target || target.archived || (mapMode==='world' ? !region || target.region!==region : inWorld(target));
+    if (map.hidden) return;
     const p = b.progress(mission,now);
-    const [x,y] = targets[mission.targetId].pos;
+    const area = regions[target.region];
+    const [originX,originY] = area ? project(area.origin,area.bounds) : g.buildings.town.pos;
+    const [x,y] = area ? project(target.geo,area.bounds) : target.pos;
+    line.setAttribute('x1', originX);
+    line.setAttribute('y1', originY);
     line.setAttribute('x2', x);
     line.setAttribute('y2', y);
-    army.style.left = (originX+(x-originX)*p.fraction)+'%';
-    army.style.top = (originY+(y-originY)*p.fraction)+'%';
+    armyPin.style.left = (originX+(x-originX)*p.fraction)+'%';
+    armyPin.style.top = (originY+(y-originY)*p.fraction)+'%';
     map.dataset.phase = p.phase;
   }
 
   const heading = (title,sub) => '<div class="detail"><span class="detail-icon battle-emblem" aria-hidden="true">軍</span><div><small>'+sub+'</small><h1>'+title+'</h1></div></div>';
   const lootText = loot => Object.entries(loot).map(([id,amount])=>g.resources[id][0]+' +'+amount).join(' · ');
+  const costText = cost => Object.entries(cost).map(([id,amount])=>g.resources[id][0]+' '+amount).join(' · ') || '无资源消耗';
   const button = (label,action,opts={}) => '<button class="btn'+(opts.main?'':' secondary')+'" data-battle="'+action+'" '+(opts.disabled?'disabled':'')+'>'+label+'</button>';
-  const troopCount = () => count ?? Math.min(state.wallet.troops,16);
-  function canDeploy() {
-    const troops=troopCount();
-    return !state.mission && Number.isInteger(troops) && troops>=MIN_TROOPS && troops<=state.wallet.troops;
+  const commanderId = () => commanderChoice===undefined ? (state.owned[0] ?? null) : commanderChoice;
+  function suggestedArmy(target) {
+    const suggested = target?.region ? Math.max(8,Math.ceil(target.troops*1.5)) : 16;
+    const defenders = b.defendingArmy(target);
+    const priority = unitIds.slice().sort((a,z)=>defenders[unitTypes[z].beats]-defenders[unitTypes[a].beats]);
+    const result = b.spearRoster(0);
+    let open = suggested;
+    for (const id of priority) {
+      result[id]=Math.min(state.units[id],open);
+      open-=result[id];
+    }
+    return result;
   }
-  function setup() {
+  const army = () => selectedArmy || suggestedArmy(targets[currentTarget()]);
+  function canDeploy() {
+    const roster=army();
+    return !state.mission && !g.campaignLock(currentTarget()) && b.total(roster)>=MIN_TROOPS &&
+      unitIds.every(id=>Number.isInteger(roster[id])&&roster[id]>=0&&roster[id]<=state.units[id]);
+  }
+  function supplies(now) {
+    const total = g.controlled();
+    const wins = Object.keys(state.campaign).length;
+    const haul = lootText(g.supply(now));
+    return '<div class="section"><h2 class="section-title">领地军需</h2><p class="hint">占领 '+total+' / 9 · 战役 '+wins+' / 3'+(wins?' · 全军攻击 +'+wins*5+'%':'')+'</p>'+
+      (total?'<p class="hint" id="supply-status">'+(haul||'资源地每 20 秒产出一次，最多积存 5 批。')+'</p>'+
+        button('领取各地资源','collect',{disabled:!haul}):'<p class="hint">首次击败守军可占领资源地，随后持续产出。</p>')+'</div>';
+  }
+  function updateSupply(now) {
+    const status = document.getElementById('supply-status');
+    if (!status) return;
+    const haul = lootText(g.supply(now));
+    const text = haul || '资源地每 20 秒产出一次，最多积存 5 批。';
+    if (status.textContent!==text) status.textContent = text;
+    document.querySelector('[data-battle=collect]').disabled = !haul;
+  }
+  function overview(now) {
+    return heading('三国舆图','三大战区')+'<p class="desc">选择战区，查看资源地与战役要地。</p><div class="atlas-regions">'+
+      Object.entries(regions).map(([id,item])=>{
+        const pact=g.regionalPact(id);
+        const hint=pact?.name||(g.controlled(id)?'有地方事件':item.landmark);
+        return '<button class="battle-report" data-region="'+id+'" id="region-'+id+'"><span><strong>'+item.name+'</strong><small>'+hint+'</small></span><span>'+g.controlled(id)+' / 3</span></button>';
+      }).join('')+'</div>'+expeditionBoard()+supplies(now)+reportList();
+  }
+  function expeditionBoard() {
+    return '<section class="section expedition-board" aria-label="远征目标"><h2 class="section-title">远征目标</h2>'+g.expeditionGoals().map(goal=>
+      '<article class="expedition-goal"><strong>'+goal.name+'</strong><p>'+goal.steps.map(([label,value,need])=>label+' '+Math.min(value,need)+'/'+need).join(' · ')+'</p><p>'+lootText(goal.reward)+'</p>'+
+      (goal.claimed?'<span class="expedition-done">已领取</span>':'<button class="btn secondary" id="claim-'+goal.id+'" data-battle="expedition" data-choice="'+goal.id+'" '+(goal.ready?'':'disabled')+'>'+(goal.ready?'领取奖励':'目标未完成')+'</button>')+'</article>'
+    ).join('')+'</section>';
+  }
+  function regionEvent(id) {
+    const event=g.regionalEvents[id];
+    if (!event) return '';
+    const select=g.state.regionChoices[id];
+    if (select) {
+      const choice=event.choices[select];
+      return '<section class="section region-event"><h2 class="section-title">'+event.name+' · '+choice.name+'</h2><p class="hint">'+choice.description+'</p></section>';
+    }
+    if (!g.controlled(id)) return '<section class="section region-event"><h2 class="section-title">'+event.name+'</h2><p class="hint">占领本战区首块资源地后解锁地方事件。</p></section>';
+    return '<section class="section region-event"><h2 class="section-title">'+event.name+' · '+event.title+'</h2><p class="hint">'+event.story+'</p><p class="hint">每个战区可选一次，效果持续生效。</p><div class="pact-choices">'+Object.entries(event.choices).map(([key,choice])=>{
+      const funded=g.canAfford(choice.cost);
+      return '<div class="pact-option"><p>'+choice.description+'</p><small>'+costText(choice.cost)+(funded?'':' · 资源不足')+'</small><button id="pact-'+key+'" class="btn secondary" data-battle="pact" data-choice="'+key+'" '+(funded?'':'disabled')+'>'+choice.name+'</button></div>';
+    }).join('')+'</div></section>';
+  }
+  function rosterText(roster) {
+    return unitIds.filter(id=>roster[id]>0).map(id=>unitTypes[id].name+' '+roster[id]).join(' · ') || '全员退场';
+  }
+  function commanderHint() {
+    const profile = g.commandProfile(commanderId());
+    if (!profile) return '武将领军可使用技能并获取战功。';
+    return profile.ability.name+(profile.ability.unit?' · '+unitTypes[profile.ability.unit].name+'在阵时触发':'')+
+      (profile.weapon?' · '+profile.weapon:'');
+  }
+  function risk(target) {
+    const roster = army();
+    if (b.total(roster)<MIN_TROOPS) return {level:'waiting',text:'至少编入 '+MIN_TROOPS+' 人可评估战况。'};
+    if (unitIds.some(id=>!Number.isInteger(roster[id])||roster[id]<0||roster[id]>state.units[id])) {
+      return {level:'high',text:'请将各兵种人数调整到可用范围内。'};
+    }
+    const bonus=Object.keys(state.campaign).length*.05+(g.commandProfile(commanderId())?.attack||0);
+    const strength=b.openingStrength(roster,formation,target,bonus,g.regionalPact(target.region));
+    if (strength<.65) return {level:'high',text:'高风险 · 兵力或克制差距大，可能全军覆没。'};
+    if (strength<1.2) return {level:'even',text:'胜负接近 · 可能有较大伤亡，可加兵或换阵型。'};
+    return {level:'low',text:'开局占优 · 仍可能伤亡，技能与回合变化会影响结果。'};
+  }
+  function updateRisk() {
+    const element=document.getElementById('march-risk');
+    if (!element) return;
+    const estimate=risk(targets[currentTarget()]);
+    element.dataset.rating=estimate.level;
+    element.textContent=estimate.text;
+  }
+  function muster() {
+    const roster = army();
+    const leader = commanderId();
+    if (state.wallet.troops<MIN_TROOPS) return '<div class="section"><p class="hint">至少需要 '+MIN_TROOPS+' 名士兵，先到军营训练并点兵入伍。</p>'+button('前往军营','camp')+'</div>';
+    return '<div class="section"><h2 class="section-title">混编部队 <small id="muster-count">'+b.total(roster)+' 人</small></h2><div class="muster-grid">'+unitIds.map(id=>
+      '<label class="muster-unit" for="muster-'+id+'">'+media.image(media.units[id],unitTypes[id].short,'unit-art')+'<span>'+unitTypes[id].name+'<small>可用 '+state.units[id]+'</small></span>'+
+      '<input id="muster-'+id+'" type="number" inputmode="numeric" step="1" min="0" max="'+state.units[id]+'" value="'+(Number.isFinite(roster[id])?roster[id]:'')+'" data-army-unit="'+id+'" '+(state.units[id]?'':'disabled')+'></label>'
+    ).join('')+'</div>'+button('按敌军配兵','suggest')+'</div>'+
+    '<div class="section"><label class="commander-field" for="army-commander"><span>领军武将</span><select id="army-commander"><option value="" '+(leader===null?'selected':'')+'>无武将领军</option>'+
+      state.owned.map(index=>'<option value="'+index+'" '+(leader===index?'selected':'')+'>'+g.heroes[index].name+' · Lv.'+g.heroRecord(index).level+'</option>').join('')+'</select></label>'+
+      '<p class="hint" id="commander-hint">'+commanderHint()+'</p><button id="deploy-army" class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>派队出征</button></div>';
+  }
+  function setup(now) {
+    if (mapMode==='world' && !region) return overview(now);
+    const chosen = currentTarget();
     const target = targets[chosen];
+    const locked = g.campaignLock(chosen);
+    const occupied = Object.hasOwn(state.territory,chosen);
+    const estimate = risk(target);
     const form = formations[formation];
     const edge = form.beats===target.formation ? '我方阵型克制对手' :
       formations[target.formation].beats===formation ? '我方阵型被对手克制' : '双方阵型无克制';
-    return heading('布阵出征','青川城 · 单队出征')+
-      '<p class="desc">选择目标、阵型和参战兵力，队伍抵达后自动交战。</p>'+
-      '<div class="section"><h2 class="section-title">出征目标</h2><div class="battle-choices targets">'+Object.entries(targets).map(([id,item])=>
+    const destination = target.region
+      ? '<div class="land-detail"><span class="land-emblem '+(target.land||'campaign')+'" aria-hidden="true">'+(target.land?landTypes[target.land].sign:'关')+'</span><div><small>'+label(target)+(occupied?' · 已占领':'')+'</small><strong>'+target.name+'</strong></div></div>'+
+        '<p class="land-guard">守军 <strong>'+target.enemy+'</strong> · '+target.troops+' 人</p>'
+      : '<div class="battle-choices targets">'+Object.entries(targets).filter(([,item])=>!inWorld(item)).map(([id,item])=>
         '<button id="target-'+id+'" class="battle-choice" data-target="'+id+'" aria-pressed="'+(id===chosen)+'"><strong>'+item.name+'</strong><small>'+item.kind+' · '+item.troops+' 人</small></button>'
-      ).join('')+'</div><p class="hint">敌阵 '+formations[target.formation].name+' · 胜利战利品 '+lootText(target.loot)+'</p></div>'+
+      ).join('')+'</div>';
+    return heading('布阵出征',regions[target.region]?.name||'青川城 · 单队出征')+
+      '<p class="desc">'+(target.campaign?'首次告捷获战利品及永久全军攻击 +5%。':target.land?'首次取胜即可占领，后续仍可出征获取战利品。':'选择目标、阵型和参战兵力，队伍抵达后自动交战。')+'</p>'+
+      '<div class="section"><h2 class="section-title">出征目标</h2>'+destination+'<p class="hint">敌军 '+rosterText(b.defendingArmy(target))+' · '+formations[target.formation].name+'</p><p class="hint">胜利掉落 '+lootText(b.victoryLoot(target,g.regionalPact(target.region)))+'</p></div>'+
+      (target.yield?'<p class="hint">占领后每 20 秒产出 '+g.resources[target.land][0]+' +'+g.supplyYield(target)+'</p>':'')+
+      (locked?'<p class="hint campaign-lock">'+locked+'</p>':'')+
+      (target.region&&g.controlled(target.region)?regionEvent(target.region):'')+
       '<div class="section"><h2 class="section-title">选择阵型</h2><div class="battle-choices formations">'+Object.entries(formations).map(([id,item])=>
         '<button id="formation-'+id+'" class="battle-choice" data-formation="'+id+'" aria-pressed="'+(id===formation)+'"><span class="formation-sign" aria-hidden="true">'+item.sign+'</span><strong>'+item.name+'</strong></button>'
-      ).join('')+'</div><p class="hint">'+form.desc+' · <strong>'+edge+'</strong></p></div>'+
-      '<div class="section"><label class="troop-field" for="battle-count"><span>参战兵力 <small>可用 '+state.wallet.troops+' 人</small></span>'+
-      '<input type="number" id="battle-count" inputmode="numeric" step="1" min="'+MIN_TROOPS+'" max="'+Math.max(MIN_TROOPS,state.wallet.troops)+'" value="'+(Number.isFinite(troopCount())?troopCount():'')+'" '+(state.wallet.troops<MIN_TROOPS?'disabled':'')+'></label>'+
-      (state.wallet.troops<MIN_TROOPS?'<p class="hint">至少需要 '+MIN_TROOPS+' 名士兵，先到军营训练并点兵入伍。</p>'+button('前往军营','camp'):
-        '<button id="deploy-army" class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>派队出征</button>')+'</div>'+
-      reportList();
+      ).join('')+'</div><p class="hint">'+form.desc+' · <strong>'+edge+'</strong></p><p class="march-risk" id="march-risk" data-rating="'+estimate.level+'">'+estimate.text+'</p></div>'+
+      muster()+
+      (target.region?(!g.controlled(target.region)?regionEvent(target.region):'')+supplies(now):'')+reportList();
   }
 
   function reportList() {
@@ -80,18 +258,37 @@
   }
   function scene(report, round) {
     const target = targets[report.targetId];
-    const frame = report.rounds[round-1] || {player:report.count,enemy:target.troops};
+    const frame = report.rounds[round-1] || {player:report.count,enemy:target.troops,playerUnits:report.army,enemyUnits:report.enemyArmy};
     const phase = round ? '第 '+round+' 回合' : '双方列阵';
+    const detail = frame.playerUnits ? '<div class="battle-rosters"><span>'+rosterText(frame.playerUnits)+'</span><span>'+rosterText(frame.enemyUnits)+'</span></div>' : '';
+    const fx=media.skillFx[report.commander?.asset]||media.effects.skill;
+    const skill = frame.skill ? '<span class="battle-skill" data-skill="'+(frame.skillKind||'attack')+'">'+(fx?'<img class="skill-effect" src="'+fx+'" alt="">':'')+(report.commander?.name||'青川军')+' · '+frame.skill+'</span>' : '';
     return '<div class="battle-scene" role="group" aria-label="'+phase+'">'+
       '<div class="battle-lineup"><div><span>青川军</span><strong>'+frame.player+' 人</strong><small>'+formations[report.formation].name+'</small></div>'+
-      '<b aria-hidden="true">对阵</b><div><span>'+target.name+'</span><strong>'+frame.enemy+' 人</strong><small>'+formations[target.formation].name+'</small></div></div>'+
+      '<b aria-hidden="true">对阵</b><div><span>'+(target.enemy||target.name)+'</span><strong>'+frame.enemy+' 人</strong><small>'+formations[target.formation].name+'</small></div></div>'+
       '<div class="battle-field'+(round?' clash':'')+'">'+units('ally',report.formation,frame.player,report.count)+
       '<span class="battle-cross" aria-hidden="true">×</span>'+units('foe',target.formation,frame.enemy,target.troops)+'</div>'+
-      '<p class="round-note"><strong>'+phase+'</strong> · '+(round?'我方损失 '+frame.playersLost+' 人 · 敌方损失 '+frame.enemiesLost+' 人':'交战前兵力')+'</p></div>';
+      detail+'<p class="round-note"><strong>'+phase+'</strong> · '+(round?'我方损失 '+frame.playersLost+' 人 · 敌方损失 '+frame.enemiesLost+' 人':'交战前兵力')+'</p>'+skill+'</div>';
+  }
+  function factors(report) {
+    if (!report.army) return '';
+    const target = targets[report.targetId];
+    const edge = formations[report.formation].beats===target.formation ? '我方阵型克制' :
+      formations[target.formation].beats===report.formation ? '敌方阵型克制' : '双方阵型无克制';
+    const counters = (a,z) => unitIds.filter(id=>a[id]&&z[unitTypes[id].beats]).map(id=>unitTypes[id].name+'克'+unitTypes[unitTypes[id].beats].name);
+    const strings = [edge];
+    const own = counters(report.army,report.enemyArmy);
+    const enemy = counters(report.enemyArmy,report.army);
+    if (own.length) strings.push('我方 '+own.join('、'));
+    if (enemy.length) strings.push('敌方 '+enemy.join('、'));
+    if (target.campaign && report.army.engineer) strings.push('工兵攻城攻击 +55%');
+    if (report.commander?.attack) strings.push('统军攻击 +'+Math.round(report.commander.attack*100)+'%');
+    if (report.pact) strings.push('地方协助 · '+report.pact.name);
+    return '<p class="hint battle-factors">'+strings.join(' · ')+'</p>';
   }
   function result(report) {
     const loot = lootText(report.loot);
-    return '<p class="battle-result"><strong>'+outcomes[report.outcome]+'</strong> · 损失 '+(report.count-report.player)+' 人'+(loot?' · '+loot:'')+'</p>';
+    return '<p class="battle-result"><strong>'+outcomes[report.outcome]+'</strong> · 损失 '+(report.count-report.player)+' 人'+(loot?' · '+loot:'')+(report.conquest?' · '+report.conquest:'')+(report.xp?' · 战功 +'+report.xp:'')+'</p>';
   }
   function missionPane(now) {
     const report = state.mission;
@@ -100,45 +297,75 @@
     const target = targets[report.targetId];
     const timing = p.phase==='march'?'预计 '+p.seconds+' 秒后抵达。':
       p.phase==='return'?'预计 '+p.seconds+' 秒后归营，归营后结算。':'';
-    return heading(title, target.kind+' · '+target.name)+
+    return heading(title, label(target)+' · '+target.name)+
       '<div class="mission-travel"><span>青川城</span><progress max="100" value="'+Math.round(p.fraction*100)+'" aria-label="行军路线进度"></progress><span>'+target.name+'</span></div>'+
       (timing?'<p class="hint mission-time">'+timing+'</p>':'')+
-      (p.phase==='march'?'<p class="desc">'+report.count+' 人 · '+formations[report.formation].name+'</p>':scene(report,p.round))+
+      (p.phase==='march'?'<p class="desc">'+report.count+' 人 · '+formations[report.formation].name+(report.commander?' · '+report.commander.name:'')+'</p>':scene(report,p.round))+
+      button('详细战斗','detail',{main:true})+
       (p.phase==='return'||p.phase==='done'?result(report):'');
   }
   function replayPane() {
     const {report,round,playAt} = replay;
     const last = round===report.rounds.length;
     return heading('战报回放',targets[report.targetId].name+' · '+outcomes[report.outcome])+
-      scene(report,round)+
+      scene(report,round)+button('详细战斗','detail',{main:true})+factors(report)+
       '<div class="replay-control">'+button('上一回合','previous',{disabled:round===0})+
       button(playAt!==null?'暂停':last?'重播':'播放','play',{main:true})+
       button('下一回合','next',{disabled:last})+'</div>'+
-      result(report)+
+      result(report)+(report===state.reports[0]&&report.outcome==='loss'&&!state.mission?'<button class="btn secondary" data-route="recover">查看重整办法</button>':'')+
       button(state.mission?'返回当前出征':'返回布阵','back');
   }
   function render(now) {
-    return replay ? replayPane() : state.mission ? missionPane(now) : setup();
+    return replay ? replayPane() : state.mission ? missionPane(now) : setup(now);
   }
   function pickTarget(id) {
-    chosen=id;
+    if (currentTarget()!==id) selectedArmy=null;
+    selections[mapMode==='town'?'town':region]=id;
     replay=null;
   }
   function pickFormation(id) { formation=id; }
+  function pickCommander(value) {
+    commanderChoice=value==='' ? null : Number(value);
+    document.getElementById('commander-hint').textContent=commanderHint();
+    updateRisk();
+  }
   function updateCount(input) {
-    count = input.valueAsNumber;
+    selectedArmy={...army(),[input.dataset.armyUnit]:input.valueAsNumber};
+    document.getElementById('muster-count').textContent=b.total(selectedArmy)+' 人';
     document.getElementById('deploy-army').disabled = !canDeploy();
+    updateRisk();
   }
   function startReplay(index,now) {
     const report=state.reports[index];
     if (report) replay={report,round:0,playAt:now+ROUND_MS};
   }
-  function control(action,now) {
+  function openDetail(source) {
+    const opened=replay;
+    if (opened) opened.playAt=null;
+    globalThis.SanguoBattleDetail.show(opened?.report||state.mission,!opened,source,round=>{
+      if (opened&&replay===opened) {
+        opened.round=round;
+        globalThis.SanguoAudio.simpleRound(opened,true);
+      }
+    });
+  }
+  function audioState(now) {
+    if (replay) return replay;
+    const report=state.mission;
+    const progress=b.progress(report,now);
+    return progress&&progress.phase!=='march'?{report,round:progress.round}:null;
+  }
+  function control(action,now,choice) {
+    if (action==='pact') return g.chooseRegionPact(region,choice);
+    if (action==='expedition') return g.claimExpedition(choice);
     if (action==='deploy') {
-      const message = g.deploy(chosen,formation,troopCount(),now);
-      if (message) count=null;
+      const roster=army();
+      const message = g.deploy(currentTarget(),formation,b.total(roster),now,Math.random,roster,commanderId());
+      if (message) selectedArmy=null;
       return message;
     }
+    if (action==='suggest') selectedArmy=null;
+    if (action==='collect') return g.collectSupply(now);
     if (action==='back') replay=null;
     if (!replay) return '';
     if (action==='play') {
@@ -165,5 +392,5 @@
     const p = b.progress(state.mission,now);
     return p ? p.phase+':'+(p.seconds??p.round) : 'setup';
   }
-  globalThis.SanguoBattleView = {buildMarkers,updateMap,render,pickTarget,pickFormation,updateCount,startReplay,control,tick};
+  globalThis.SanguoBattleView = {buildMarkers,selectMap,selectRegion,updateMap,updateSupply,render,pickTarget,pickFormation,pickCommander,updateCount,startReplay,openDetail,audioState,control,tick};
 })();

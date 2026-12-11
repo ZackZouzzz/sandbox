@@ -1,0 +1,9 @@
+node_modules/
+.vite/
+test-results/
+deploy/trial-accounts/
+/dist/downloads/
+/deploy/trial-accounts-backups/
+/.env
+/.env.*
+!/.env.example

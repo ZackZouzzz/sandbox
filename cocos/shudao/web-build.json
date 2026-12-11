@@ -1,0 +1,17 @@
+{
+  "platform": "web-mobile",
+  "name": "shudao",
+  "outputName": "shudao",
+  "buildPath": "project://build",
+  "startScene": "d52621ac-9b4c-492f-a558-acd7ca7112be",
+  "scenes": [
+    {
+      "url": "db://assets/Shudao.scene",
+      "uuid": "d52621ac-9b4c-492f-a558-acd7ca7112be"
+    }
+  ],
+  "debug": false,
+  "md5Cache": false,
+  "webOrientation": "auto",
+  "replaceSplashScreen": true
+}

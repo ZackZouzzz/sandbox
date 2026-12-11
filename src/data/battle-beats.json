@@ -1,0 +1,19 @@
+{
+  "release": 0.3333333333333333,
+  "impact": 0.5,
+  "troops": { "bowDraw": 0.10, "loose": 0.28, "brace": 0.16, "recover": 0.62, "home": 0.96 },
+  "sounds": {
+    "guan-yu": "blade",
+    "xu-huang": "blade",
+    "gao-shun": "thrust",
+    "taishi-ci": "thrust",
+    "zhang-liao": "charge",
+    "lu-bu": "charge",
+    "zhou-yu": "fire",
+    "cao-cao": "fire",
+    "zhang-jiao": "thunder",
+    "zhao-yun": "ward",
+    "lu-su": "ward",
+    "zhuge-liang": "ward"
+  }
+}

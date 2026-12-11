@@ -1,0 +1,11 @@
+#lineup-compare {margin-block:14px}
+.compare-verdict {margin:8px 0;color:var(--ink,inherit);font-weight:700}
+.compare-plans {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.compare-plans article {display:flex;flex-direction:column;gap:6px;padding:9px;border:1px solid #947a4c80;border-radius:6px;overflow-wrap:anywhere}
+.compare-plans .editing {border-color:#907133;box-shadow:inset 0 3px #ae894a}
+.compare-plans header {font-weight:700;letter-spacing:.08em}
+.compare-plans strong {font-size:.94rem}
+.compare-plans p,.compare-plans small {margin:0;font-size:.79rem;line-height:1.5}
+.compare-plans button {margin:0;width:100%;min-height:42px;padding-inline:4px}
+.compare-plans button:first-of-type {margin-top:auto}
+

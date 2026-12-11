@@ -5,51 +5,75 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#181b17">
   <meta name="description" content="在三国沙盘中经营城池、招募武将、布阵出征并回放战斗。">
-  <title>三国 · 起势</title>
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="battle.css">
-  <script src="battle.js" defer></script>
-  <script src="game.js?v=2" defer></script>
-  <script src="battle-ui.js" defer></script>
-  <script src="ui.js?v=2" defer></script>
+  <link rel="icon" href="data:,">
+  <title>三国 · 起势</title>
+  <script type="module" crossorigin src="./assets/index-DECZrKMo.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BbsBY67n.css">
 </head>
 <body>
   <header class="top">
     <a class="brand" href="./" aria-label="三国起势首页"><span class="seal">勢</span><span><strong>三国<span class="dot"> · </span>起势</strong><small>城池经营沙盘</small></span></a>
     <div class="resources" id="resources" aria-label="仓库资源"></div>
-    <div class="top-extra" id="save-status">本地存档</div>
+    <div class="top-extras"><button class="top-extra" id="save-status">本地存档 ▾</button>
+      <details class="audio-menu">
+        <summary>声音</summary>
+        <div class="audio-panel"><div><small id="music-current">主城 · 茉莉花</small></div>
+          <button type="button" data-audio="music" aria-pressed="false">背景音乐：关</button>
+          <button type="button" data-audio="effects" aria-pressed="true">战斗音效：开</button>
+          <label for="audio-volume">音量 <input type="range" id="audio-volume" min="0" max="1" step="0.05" value="0.65"></label>
+        </div>
+      </details>
+    </div>
   </header>
   <main class="shell">
-    <div class="workspace">
-      <section class="map" aria-label="青川城沙盘">
-        <img src="map.jpg" alt="河湾山谷中的青川城、金色农田、林场、采石场和营帐" draggable="false" fetchpriority="high">
+    <section class="march-guide" id="march-guide" aria-label="当前建议" hidden></section>
+    <section id="front-advance" aria-label="战区进军" hidden></section>
+    <section id="road-intel" aria-label="汉中粮道军情" hidden></section>
+    <button class="btn secondary" id="wild-news" data-wild-open hidden></button>
+    <div class="workspace" data-view="build">
+      <section class="map" id="realm-map" aria-label="青川城沙盘">
+        <img id="town-map-image" src="assets/buildings/qingchuan.webp" alt="青川河谷，山道连接林间、山脚和河畔的五处设施" draggable="false" fetchpriority="high">
+        <img id="world-map-image" src="world-map.jpg?v=4" alt="以中国山脉、河流和海岸线为底图的三国战区" draggable="false" decoding="async" loading="lazy" hidden>
         <div class="map-vignette"></div>
-        <div class="map-title"><span class="locator">◈</span><div><small>领地沙盘</small><strong>青川城</strong></div></div>
+        <div class="map-title"><span class="locator">◈</span><div><small id="map-kicker">领地沙盘</small><strong id="map-name">青川城</strong></div></div>
         <div class="map-level" id="map-level"></div>
+        <button type="button" class="military-bubble" id="military-bubble" data-military-open hidden><small></small><strong></strong></button>
         <div class="battle-map" id="battle-map" aria-hidden="true" hidden>
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="55" y1="48" x2="55" y2="48"></line></svg>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none"><line class="march-shadow"></line><line class="march-route"></line></svg>
           <span class="army-pin">军</span>
         </div>
         <div id="markers"></div>
+        <svg class="atlas-leaders" id="atlas-leaders" aria-hidden="true"></svg>
         <div id="battle-markers"></div>
-        <div class="map-caption"><span></span> 选择地标经营领地</div>
+        <div id="geography-labels" aria-hidden="true" hidden></div>
+        <div class="map-modes" role="group" aria-label="地图模式">
+          <button type="button" data-map-mode="town" aria-pressed="true">城池沙盘</button>
+          <button type="button" data-map-mode="world" aria-pressed="false">世界地图</button>
+          <button type="button" id="open-shudao">蜀道沙盘</button>
+          <button type="button" id="open-wilds" data-wild-open disabled>天下讨寇</button>
+          <button type="button" id="world-overview" data-region="overview" hidden>战区总览</button>
+        </div>
+        <div class="map-caption" id="world-legend" hidden>禾 粮田 · 木 林地 · 石 矿场 · 关 战役</div>
         <div class="map-region">青 川 河 谷</div>
       </section>
       <aside class="panel" aria-label="领地管理">
         <div class="tabs" id="tabs" role="tablist" aria-label="领地菜单">
-          <button id="tab-build" role="tab" aria-controls="pane" aria-selected="true" data-tab="build">领地</button>
-          <button id="tab-heroes" role="tab" aria-controls="pane" aria-selected="false" data-tab="heroes" tabindex="-1">武将</button>
-          <button id="tab-draw" role="tab" aria-controls="pane" aria-selected="false" data-tab="draw" tabindex="-1">招贤</button>
-          <button id="tab-battle" role="tab" aria-controls="pane" aria-selected="false" data-tab="battle" tabindex="-1">出征</button>
+          <button id="tab-build" disabled role="tab" aria-controls="pane" aria-selected="true" data-tab="build">领地</button>
+          <button id="tab-heroes" disabled role="tab" aria-controls="pane" aria-selected="false" data-tab="heroes" tabindex="-1">武将</button>
+          <button id="tab-draw" disabled role="tab" aria-controls="pane" aria-selected="false" data-tab="draw" tabindex="-1">招贤</button>
+          <button id="tab-battle" disabled role="tab" aria-controls="pane" aria-selected="false" data-tab="battle" tabindex="-1">出征</button>
         </div>
         <section id="pane" class="pane" role="tabpanel" aria-labelledby="tab-build" tabindex="0"></section>
       </aside>
     </div>
     <div class="lower">
       <section class="objective" aria-label="发展目标" id="objective"></section>
-      <section class="chronicle" aria-label="领地动态"><div class="chronicle-heading"><span>◇</span> 领地动态</div><div id="chronicle" class="chronicle-entry"></div></section>
+      <details class="chronicle"><summary><span class="chronicle-heading">领地动态</span><span id="chronicle-preview"></span></summary><p id="chronicle" class="chronicle-entry"></p></details>
     </div>
   </main>
   <div class="toast" id="toast" role="status"></div>
+  <dialog class="duel-dialog" id="battle-detail" aria-labelledby="duel-title"></dialog>
+  <dialog class="save-dialog" id="save-mode"><h2>存档</h2><p></p><section id="role-tools"><strong id="cloud-role-label"></strong><p id="cloud-role-progress" hidden></p><section id="resume-summary" hidden><p id="resume-detail"></p><button class="btn" id="resume-cloud-play"></button></section><div><button class="btn secondary" id="bind-role" hidden></button><button class="btn secondary" id="recover-role">用找回码登录</button><button class="btn secondary" id="logout-role" hidden>退出此设备</button></div></section><button class="btn" id="switch-save"></button><button class="btn secondary" id="close-save">继续当前游戏</button><a id="android-update" href="./downloads/sanguo-native-0.42.0.apk" download>下载安卓原生版 0.42.0</a></dialog>
+  <audio id="scene-music" preload="none" loop></audio>
 </body>
 </html>

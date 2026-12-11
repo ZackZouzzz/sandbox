@@ -1,0 +1,158 @@
+{
+  "formations": {
+    "power": 35,
+    "critical": 4
+  },
+  "terrain": {
+    "pass": {
+      "name": "栈道",
+      "units": {
+        "horse": -25
+      },
+      "formations": {
+        "wedge": -8,
+        "square": 8
+      },
+      "note": "地势狭窄，骑兵难以冲锋"
+    },
+    "heights": {
+      "name": "高地",
+      "units": {
+        "bow": 15
+      },
+      "formations": {
+        "crane": 6
+      },
+      "note": "弓队居高临下"
+    },
+    "fort": {
+      "name": "关隘",
+      "units": {
+        "engineer": 30
+      },
+      "formations": {
+        "square": 8
+      },
+      "note": "工兵破垒，方圆阵依垒稳守"
+    },
+    "woods": {
+      "name": "林地",
+      "units": {
+        "horse": -12
+      },
+      "formations": {
+        "crane": 10
+      },
+      "note": "雁行阵可借林设伏"
+    },
+    "plain": {
+      "name": "平原",
+      "units": {},
+      "formations": {},
+      "note": "各兵种可正常展开"
+    }
+  },
+  "sites": {
+    "shu-bandits": "pass",
+    "shu-pass": "fort",
+    "jiange": "fort",
+    "qishan-quarry": "pass",
+    "wan-quarry": "heights",
+    "jianye-quarry": "heights",
+    "xiangyang": "fort",
+    "hefei": "fort",
+    "pine-woods": "woods",
+    "cedar-woods": "woods",
+    "cloud-woods": "woods",
+    "ridge-mine": "heights",
+    "news-convoy": "pass",
+    "shuangshao": "woods",
+    "tiesuo": "fort",
+    "qishanlei": "fort",
+    "shuanglei": "fort",
+    "convoy-valley": "pass",
+    "convoy-ridge": "heights"
+  },
+  "land": {
+    "wood": "woods",
+    "food": "plain",
+    "stone": "heights"
+  },
+  "bonds": [
+    {
+      "id": "shu-tigers",
+      "name": "蜀汉五虎",
+      "members": [
+        "guan-yu",
+        "zhao-yun"
+      ],
+      "effect": {
+        "stat": "attack",
+        "percent": 8
+      }
+    },
+    {
+      "id": "wei-commanders",
+      "name": "魏武良将",
+      "members": [
+        "zhang-liao",
+        "yu-jin",
+        "xu-huang"
+      ],
+      "effect": {
+        "stat": "guard",
+        "percent": 15,
+        "turns": 1
+      }
+    },
+    {
+      "id": "wu-veterans",
+      "name": "江东虎臣",
+      "members": [
+        "huang-gai",
+        "han-dang",
+        "taishi-ci"
+      ],
+      "effect": {
+        "stat": "bow",
+        "percent": 12
+      }
+    },
+    {
+      "id": "yellow-turbans",
+      "name": "黄巾余部",
+      "members": [
+        "zhang-jiao",
+        "zhang-liang"
+      ],
+      "effect": {
+        "stat": "spear",
+        "percent": 12,
+        "turns": 2
+      }
+    }
+  ],
+  "specialties": {
+    "zhuge-liang": "engineer",
+    "guan-yu": "spear",
+    "zhang-liao": "horse",
+    "lu-su": "engineer",
+    "huang-gai": "engineer",
+    "cao-hong": "spear",
+    "cao-cao": "horse",
+    "xu-huang": "spear",
+    "yu-jin": "spear",
+    "zhao-yun": "horse",
+    "liao-hua": "spear",
+    "zhou-cang": "spear",
+    "zhou-yu": "bow",
+    "taishi-ci": "bow",
+    "han-dang": "bow",
+    "lu-bu": "horse",
+    "zhang-jiao": "bow",
+    "gao-shun": "engineer",
+    "zhang-liang": "spear",
+    "hou-cheng": "horse"
+  },
+  "specialtyPower": 5
+}

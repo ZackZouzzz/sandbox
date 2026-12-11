@@ -1,0 +1,76 @@
+.duel-open{overflow:hidden}
+.duel-dialog{width:min(100% - 28px,1060px);max-width:none;max-height:calc(100dvh - 26px);padding:12px;background:#1e211a;color:#f6e9cc;border:1px solid #a58961;border-radius:10px;box-shadow:0 18px 80px #0d100be0;overflow:auto}
+.duel-dialog::backdrop{background:#111510cc}
+.duel-top,.duel-controls{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.duel-top{padding:0 0 8px}.duel-top h2{margin:1px 0 0;font:700 clamp(1.12rem,3vw,1.65rem) KaiTi,STKaiti,serif}
+.duel-top small,.duel-rules{color:#d2bf9c;font-size:.78rem}
+.duel-button{min-height:43px;padding:6px 11px;cursor:pointer;border:1px solid #8c7658;border-radius:5px;background:#302d22;color:#f7e5c0;font:inherit;font-size:.85rem;white-space:nowrap}
+.duel-button.primary{border-color:#e2b478;background:#71402d;color:#fff2cf}.duel-button:not(:disabled):hover{border-color:#f1c994}.duel-button:disabled{opacity:.48;cursor:default}
+.duel-button:focus-visible{outline:2px solid #ffe5a6;outline-offset:2px}
+.duel-commanders{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);justify-content:space-between;gap:12%}
+.duel-hud{min-width:0;display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;align-items:center;padding:6px;background:#182819ec;border:1px solid #82ab75;border-radius:6px}
+.duel-hud.enemy{background:#38281feb;border-color:#d2926d}
+.duel-portrait{width:48px}.duel-identity{display:grid;min-width:0}.duel-identity>strong{font-size:1.02rem;white-space:normal;line-height:1.16}
+.duel-identity>small{color:#ded8b9;font-size:.75rem;line-height:1.2;margin:3px 0 1px}
+.duel-health{overflow:hidden;height:7px;border-radius:6px;background:#151510;border:1px solid #474335;margin-top:2px}
+.duel-health span{display:block;width:100%;height:100%;background:linear-gradient(90deg,#5f874e,#c1d88b);transition:width 290ms ease-out}
+.enemy .duel-health span{background:linear-gradient(90deg,#b45e46,#e9a97e)}
+.duel-battle-caption{min-height:37px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 10px;border:1px solid #a08b61;box-shadow:0 4px 14px #15160d9c;padding:5px 8px;border-radius:5px;background:#211e15ed;color:#fff2d3;text-align:center}
+.duel-battle-caption span{color:#f4c691;font-size:.76rem;white-space:nowrap}.duel-battle-caption strong{font-size:.9rem}
+.duel-rosters{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:7px 0;color:#e1d0ac;font-size:.78rem}.duel-rosters>div{padding:5px 6px;border:1px solid #514735;border-radius:4px}
+.duel-controls{justify-content:flex-start;flex-wrap:wrap;gap:5px}.duel-controls span{margin-left:auto;color:#dfca9f;font-size:.81rem}.duel-rules{margin:7px 0 0}
+.top-extras{min-width:0;justify-self:end;display:flex;align-items:center;gap:10px}
+.audio-menu{position:relative;white-space:nowrap;color:#ffebc2}.audio-menu summary,.audio-panel button{cursor:pointer;padding:5px 8px;border:1px solid #7f6950;border-radius:4px;background:#302c22;color:#ffebc2;font:inherit;font-size:.82rem}.audio-menu summary{min-height:33px;line-height:21px}
+.audio-panel{position:absolute;z-index:12;display:grid;gap:5px;right:0;top:calc(100% + 5px);min-width:185px;padding:8px;border:1px solid #8a7254;border-radius:5px;background:#282a20;box-shadow:0 8px 24px #131711c9}.audio-panel button{text-align:left;min-height:36px}.audio-panel button[aria-pressed=true]{background:#56432c;border-color:#c19361}
+.audio-panel small{color:#ebcf9f}.audio-panel label{font-size:.8rem;display:flex;align-items:center;gap:6px}.audio-panel input{min-width:0;width:104px;accent-color:#cba476}
+.duel-top-actions{display:flex;align-items:center;gap:5px;flex:none}.duel-top{gap:5px}
+.duel-top-actions [aria-pressed=true]{color:#ffe3a5;border-color:#a77c59}
+[data-skill=guard].battle-skill{color:#cde9b5}[data-skill=unit].battle-skill{color:#f7c19b}
+@media(761px <= width <= 900px){.top-extras{flex-direction:column;align-items:flex-end;gap:2px}}
+@media(max-width:600px){.duel-top-actions .duel-button{font-size:.73rem;padding-inline:4px}.top-extras{gap:5px}.top-extras>.top-extra{font-size:.74rem}.duel-top h2{font-size:1.04rem}.duel-magic{width:30%}}
+.duel-stage{position:relative;isolation:isolate;overflow:hidden;height:clamp(320px,54vh,540px);border:1px solid #796c4f;border-radius:5px;background:#655c47}
+#duel-field{display:block;position:absolute;inset:0;width:100%;height:100%}
+.duel-commanders{position:absolute;inset:10px 12px auto;grid-template-columns:minmax(0,235px) minmax(0,235px);pointer-events:none}
+.duel-hud{background:#172b22df}.duel-hud.enemy{background:#392a22dd}
+.duel-battle-caption{position:absolute;bottom:5px;left:9px;right:9px;background:#211e19df}
+#duel-seek{width:100%;margin:0 0 5px;accent-color:#c4aa72;cursor:pointer}
+#duel-cast-art{position:absolute;left:50%;top:32%;transform:translateX(-50%);width:50px;height:50px;object-fit:contain;pointer-events:none}
+@media(max-width:600px){
+ .duel-dialog{width:calc(100% - 12px);padding:6px;max-height:calc(100dvh - 12px)}
+ .duel-stage{height:clamp(310px,46vh,425px)}
+ .duel-commanders{inset:5px 5px auto;gap:7px}.duel-hud{grid-template-columns:30px minmax(0,1fr);gap:4px;padding:4px}.duel-portrait{width:30px}
+ .duel-identity>strong{font-size:.82rem}.duel-identity>small{font-size:.66rem}
+ .duel-button{min-height:40px;padding:4px 6px;font-size:.78rem}.duel-battle-caption{left:4px;right:4px;bottom:3px;gap:2px 5px;padding:3px 5px}
+ .duel-battle-caption strong{font-size:.78rem}
+}
+@media(prefers-reduced-motion:reduce){.duel-health span{transition:none}#duel-cast-art{display:none}}
+
+/* Give the commanders their own row so the approach to each gate stays visible. */
+#duel-stage{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#283630}
+#duel-stage .duel-commanders{position:static;grid-area:1/1;margin:4px;pointer-events:auto}
+#duel-stage #duel-field{position:relative;inset:auto;grid-area:2/1;min-height:0}
+
+#duel-stage .duel-battle-caption{position:static;grid-area:3/1;margin:0 4px 4px;background:#26291e}
+#duel-moments{display:flex;gap:6px;overflow-x:auto;max-width:100%;padding:2px 0}
+#duel-moments:empty,#duel-speaker:empty{display:none}
+#duel-moments .duel-button{flex:none;min-height:38px;font-size:.82rem}
+.duel-cast-face{width:29px;height:29px;object-fit:cover;vertical-align:middle;border:1px solid #c9ac72;border-radius:4px}
+#duel-speaker{float:left;margin-right:5px}
+
+.red-lab{max-width:560px}.red-lab h2,.red-lab h3{margin:6px 0}.red-lab p{margin:6px 0;color:#e0d2b7}.red-lab article,.red-result{padding:10px 12px;margin:10px 0;border:1px solid #776244;border-radius:6px;background:#2b3027}.red-lab fieldset{border:0;padding:4px 0;margin:6px 0}.red-lab legend{color:#e7c58e}.red-lab fieldset button{margin:2px}.red-result>strong{color:#f1cf88}
+
+#duel-march{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:7px 9px;margin-bottom:6px;border:1px solid #786747;background:#26372e;font-size:.82rem}
+#duel-march button{grid-area:1/2/3/3}
+#duel-march progress{width:100%;height:8px;accent-color:#d8b778}
+#duel-march[hidden],#duel-cut-in[hidden],#duel-cut-in img[hidden]{display:none}
+#duel-cut-in{grid-area:2/1;position:relative;z-index:3;align-self:center;justify-self:center;width:min(92%,620px);min-height:74px;overflow:hidden;pointer-events:none;border-block:1px solid #d5b478;background:linear-gradient(105deg,#233b32,#1c2019 75%,#53412a);box-shadow:0 4px 18px #151810c9}
+#duel-cut-in img{position:absolute;inset:0 0 0 auto;width:72%;height:100%;object-fit:cover;object-position:50% 39%;mask-image:linear-gradient(90deg,transparent,black 43%)}
+#duel-cut-in>div{position:relative;min-height:74px;display:flex;flex-direction:column;justify-content:center;padding:7px clamp(12px,5%,28px);background:linear-gradient(90deg,#1b2621ed 0%,#15191235 70%);text-shadow:0 2px 3px #21190e}
+#duel-cut-in small{color:#e1be7a;font-size:.8rem}
+#duel-cut-in strong{color:#fff1cc;font:700 clamp(1.25rem,4vw,2rem) KaiTi,STKaiti,serif}
+@media(prefers-reduced-motion:no-preference){
+  #duel-cut-in{animation:duel-cut-in .9s both}
+  #duel-cut-in::after{content:"";position:absolute;inset:0;background:linear-gradient(102deg,transparent 40%,#f4d68e55 50%,transparent 60%);animation:duel-gold .78s ease-out both}
+}
+@keyframes duel-cut-in{0%{opacity:0;transform:translateX(-10px)} 12%,86%{opacity:1;transform:none} 100%{opacity:0;transform:translateX(7px)}}
+@keyframes duel-gold{from{transform:translateX(-100%)} to{transform:translateX(100%)}}

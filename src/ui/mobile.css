@@ -1,0 +1,50 @@
+.objective[hidden],#wild-news[hidden]{display:none}
+.lower:has(.objective[hidden]){grid-template-columns:minmax(0,1fr)}
+.chronicle{min-height:0;padding:0}
+.chronicle summary{display:flex;min-height:44px;gap:10px;align-items:center;padding:0 12px;cursor:pointer;list-style:none}
+.chronicle summary::-webkit-details-marker{display:none}
+.chronicle summary::after{content:"";width:7px;height:7px;flex:none;border:solid var(--gold);border-width:0 1px 1px 0;transform:rotate(45deg);margin:0 3px 4px 0}
+.chronicle[open] summary::after{transform:rotate(225deg);margin:4px 3px 0 0}
+#chronicle-preview{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:.79rem}
+.chronicle[open] #chronicle-preview{visibility:hidden}
+.chronicle-entry{margin:0;padding:0 12px 10px}
+.expedition-tabs,.expedition-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:6px 0}
+.expedition-tabs>[aria-pressed=true],.expedition-pick[aria-pressed=true]{background:#493827;border-color:#a78a5a;color:#ffdf9d}
+.expedition-pick{display:grid!important;text-align:left;white-space:normal}
+.expedition-pick small{font-size:.73rem}
+.recruit-sections{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:10px}
+.recruit-sections button,.round-pills button{min-width:0;border:1px solid var(--edge);background:#24291f;color:var(--text);border-radius:5px;padding:5px 3px;font-size:.78rem}
+.recruit-sections button[aria-pressed="true"],.round-pills button[aria-current]{border-color:#9a7d53;background:#493827;color:#ffdfa8}
+.muster-board{display:grid;gap:7px;margin:10px 0}
+.muster-card{min-width:0;padding:8px;border:1px solid var(--edge);border-radius:6px;background:#24271f}
+.muster-card .section-title{margin:0 0 5px}
+.muster-card :is(.hint,.march-risk){margin:5px 0 0}
+.muster-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:5px}
+.muster-shortcuts .btn{margin:0;padding-inline:4px}
+.muster-seats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.muster-seats .commander-field{grid-template-columns:minmax(0,1fr);gap:2px}
+.muster-seats select{width:100%;padding-inline:4px 17px;font-size:.85rem;background-position:calc(100% - 7px) 52%}
+.commander-details summary{display:flex;align-items:center;color:var(--gold);font-size:.82rem;cursor:pointer}
+.commander-details summary::before{content:"▸";margin-right:5px}
+.commander-details[open] summary::before{content:"▾"}
+.round-pills,#duel-moments{display:flex;gap:6px;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 4px 6px;scrollbar-width:thin}
+.round-pills button,#duel-moments .duel-button{flex:none;white-space:nowrap;border-radius:999px;padding-inline:10px}
+@media(max-width:760px) and (orientation:portrait){
+  :root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
+  .top{padding-block-start:max(8px,var(--safe-top));padding-inline:max(10px,var(--safe-left)) max(10px,var(--safe-right));gap:7px}
+  .shell{padding-inline:max(8px,var(--safe-left)) max(8px,var(--safe-right));padding-bottom:calc(12px + var(--safe-bottom))}
+  dialog[open]{max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 12px)!important;top:var(--safe-top);right:var(--safe-right);bottom:var(--safe-bottom);left:var(--safe-left);max-width:calc(100dvw - var(--safe-left) - var(--safe-right) - 12px)!important;overscroll-behavior-y:contain}
+  :is(button,summary,select,input[type="number"],input[type="range"],a[download]){min-height:44px!important}
+  :is(button,summary,select,a[download]){touch-action:manipulation}
+  a[download]{display:inline-flex;align-items:center}
+  .workspace[data-view="draw"] .map,.workspace[data-view="heroes"] .map,.workspace:has(.round-pills) .map{display:none}
+  .pane{padding:9px}
+  .muster-card .formation-sign{font-size:.9rem;line-height:1}
+  .muster-card .battle-choice{padding:3px 4px;gap:2px}
+  .muster-unit{min-width:0;grid-template-columns:22px minmax(0,1fr) 41px}
+  .muster-unit .unit-art{width:22px}
+  .muster-unit input{width:100%;font-size:1rem;appearance:textfield}
+  .muster-unit input::-webkit-inner-spin-button,.muster-unit input::-webkit-outer-spin-button{appearance:none;margin:0}
+  #duel-seek{margin-block:0}
+}
+

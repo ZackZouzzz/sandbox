@@ -1,0 +1,13 @@
+[Unit]
+Description=Sanguo Rise demo web game
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node %h/sanguo-demo/server.cjs
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+

@@ -1,0 +1,10 @@
+.convoy-station,.convoy-ledger{margin:12px 0;padding:10px;border:1px solid #736143;border-radius:6px;background:#282a21}.convoy-banner{position:relative;isolation:isolate;overflow:hidden;border-radius:3px;height:106px;display:flex;align-items:end;padding:12px}.convoy-banner img,.convoy-banner:after{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover}.convoy-banner:after{content:"";z-index:-1;background:linear-gradient(90deg,#171b15db,transparent 86%)}.convoy-banner h2{margin:0;color:#ffdfa2;font:700 1.65rem KaiTi,serif}.convoy-banner small{color:#f3e1b7}.convoy-station p,.convoy-ledger p{font-size:.8rem;color:var(--muted);margin:9px 0}.convoy-routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.convoy-route{text-align:left;padding:8px;border:1px solid #656447;background:#25291e;border-radius:4px}.convoy-route b,.convoy-route span,.convoy-route small{display:block}.convoy-route b{color:var(--gold)}.convoy-route span,.convoy-route small{font-size:.73rem;color:#cec9b7}.convoy-route[aria-pressed=true]{border-color:#ebc783;background:#443725}.convoy-route:disabled{opacity:.7}.bridge-event{padding:8px;border-left:2px solid #b58a51;background:#353325}.bridge-event h3,.convoy-ledger h3{font-size:.93rem;margin:4px 0}.bridge-event .btn+.btn{margin-top:5px}.convoy-ledger dl{display:grid;grid-template-columns:auto 1fr;gap:4px;margin:0;font-size:.8rem}.convoy-ledger dd{margin:0;text-align:right;color:#ebcd8e}.army-pin.convoy-cart{background:#634b24;color:#f7d191;border-color:#c9a363}
+
+.army-pin.convoy-cart{background-size:cover;background-position:center;align-items:end;justify-content:end;padding:1px;font-size:10px;text-shadow:0 1px 3px #000}
+
+.scout-panel{margin:12px 0;padding:12px 14px;border:1px solid #6e6146;border-left:3px solid #ccad72;border-radius:5px;background:#2b2c23;color:#e8e0ca}
+.scout-panel h3{margin:0 0 7px;color:#f5d395;font-size:1rem}
+.scout-panel p,.scout-panel li{margin:5px 0;font-size:.83rem;line-height:1.55}
+.scout-status{display:block;color:#eedaaa;font-size:.85rem}
+.scout-panel ul{padding-left:1.15rem;margin:7px 0}
+.scout-panel small{color:var(--muted);font-size:.75rem}

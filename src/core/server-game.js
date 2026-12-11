@@ -1,0 +1,27 @@
+import {initGame} from './game'
+import {initBattle} from './battle'
+export {shudaoSites,corridorSnapshot,departureBlock} from './systems/shudao';
+export {newWorld,deliver,advance,worldCommand,worldView} from '../server/wilds/world';
+initBattle();
+export function openGame(state){
+  return initGame({read:()=>state?JSON.stringify(state):null,write:()=>{}},false);
+}
+export function command(game,op,args,random,now=Date.now()){
+  switch(op){
+    case 'resolveNews':return game.resolveNews(...args,now);
+    case 'guideAct':return game.guideAct(args[0],now,random);
+    case 'weeklyFight':return game.weeklyFight(...args,now);
+    case 'draw':return game.draw(args[0],args[1],random);
+    case 'exchange':return game.exchange(...args);
+    case 'savePreparation':case 'adjustPreparation':case 'saveExpeditionTeam':case 'choosePreparationTeam':return game[op](...args);
+    case 'confirmPreparation':return game.confirmPreparation(args[0],now,random);
+    case 'collectPreparation':return game.collectPreparation(args[0],args[1],now);
+    case 'trainPreparation':return game.trainPreparation(args[0],args[1],now);
+    case 'work':return game.work(args[0],now,args[1]);
+    case 'deploy':case 'startConvoy':return game[op](args[0],args[1],args[2],now,random,args[3],args[4],args[5]);
+    case 'collectSupply':return game.collectSupply(now);
+    case 'crossingOrder':case 'chooseBridge':case 'upgrade':case 'develop':case 'station':case 'finishGuide':case 'showRecovery':
+    case 'frontPreference':case 'claimExpedition':case 'chooseRegionPact':return game[op](...args);
+    default:throw new Error('未知指令');
+  }
+}

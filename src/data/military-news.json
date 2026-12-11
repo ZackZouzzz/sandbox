@@ -1,0 +1,112 @@
+{
+  "town": {
+    "minutes": 30,
+    "rotation": [
+      "raid",
+      "merchant",
+      "scholar"
+    ]
+  },
+  "field": {
+    "minutes": 20,
+    "rotation": [
+      "convoy",
+      null
+    ]
+  },
+  "events": {
+    "raid": {
+      "title": "流寇夜袭粮仓",
+      "text": "斥候发现流寇正沿河摸向粮仓。可以提前布置拒马，或遣轻装队追回少量粮草。",
+      "choices": {
+        "stockade": {
+          "label": "扎设拒马",
+          "cost": {
+            "wood": 14
+          },
+          "reward": {
+            "food": 42
+          }
+        },
+        "scouts": {
+          "label": "派斥候追回少量粮草",
+          "cost": {
+            "wood": 6
+          },
+          "reward": {
+            "food": 16
+          }
+        }
+      }
+    },
+    "merchant": {
+      "title": "游商换石",
+      "text": "游商愿以低价出清石料，只在本轮军情内交易。",
+      "choices": {
+        "trade": {
+          "label": "以粮换石",
+          "cost": {
+            "food": 20
+          },
+          "reward": {
+            "stone": 26
+          }
+        }
+      }
+    },
+    "scholar": {
+      "title": "名士来访",
+      "text": "名士带来举荐信。可收下普通荐书，也可备礼请他引荐名将。",
+      "choices": {
+        "letter": {
+          "label": "收下普通荐书",
+          "cost": {},
+          "reward": {
+            "orders": 1
+          }
+        },
+        "banquet": {
+          "label": "备礼求精英荐书",
+          "cost": {
+            "wood": 20
+          },
+          "reward": {
+            "elite": 1
+          }
+        }
+      }
+    },
+    "convoy": {
+      "title": "蜀道敌粮过境",
+      "text": "敌军车队将经过绵谷栈道。骑兵在窄道受限，先看敌情再决定是否派队截粮。每轮可出征一次，告捷后带回缴获。",
+      "target": "news-convoy"
+    }
+  },
+  "targets": {
+    "news-convoy": {
+      "name": "绵谷敌粮队",
+      "kind": "突发军情",
+      "region": "west",
+      "geo": [
+        105.19,
+        31.71
+      ],
+      "newsOrigin": [104.07, 30.67],
+      "enemy": "敌军护粮队",
+      "troops": 12,
+      "formation": "wedge",
+      "defenders": {
+        "spear": 5,
+        "horse": 4,
+        "engineer": 1,
+        "bow": 2
+      },
+      "march": 12000,
+      "loot": {
+        "food": 85,
+        "wood": 24
+      },
+      "news": "convoy"
+    }
+  }
+}
