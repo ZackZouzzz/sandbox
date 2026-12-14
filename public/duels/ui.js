@@ -1,6 +1,7 @@
 const TrialUI=(()=>{
   const $=id=>document.getElementById(id)
   const paths={
+    grid:'M3 3H21V21H3ZM9 3V21M15 3V21M3 9H21M3 15H21',
     flag:'M5 22V3M5 4Q10 1 14 4T22 4V15Q17 17 13 14T5 15M2 22H8',
     clock:'M12 2A10 10 0 1 0 22 12A10 10 0 0 0 12 2M12 6V12L17 15M9 2H15',
     reset:'M4 11A8.5 8.5 0 1 1 6 18M4 4V11H11',
@@ -29,7 +30,9 @@ const TrialUI=(()=>{
       selected:1,target:3,insert:null,elapsed:0,replay:false,soundHit:false}
   }
   const sessions={3:fresh(3),4:fresh(4)}
-  let mode=location.hash==='#tempo'?4:3,game=sessions[mode],speed=1,sound=true,last=0,paint=0
+  const readMode=()=>location.hash==='#grid'?2:location.hash==='#tempo'?4:3
+  const grid=GridUI($('gridScene'),icon,img)
+  let mode=readMode(),game=sessions[3],speed=1,sound=true,last=0,paint=0
   const legion=()=>mode===3
   const busy=()=>!!game.frame
   const nextActor=()=>War.queue(game.state,1)[0]
@@ -59,6 +62,7 @@ const TrialUI=(()=>{
       '<span class="name">'+u.name+'<em>'+u.hp+'</em><span class="life"><i style="width:'+100*u.hp/u.max+'%"></i></span></span></button>'
   }
   function hud(){
+    if(mode===2)return
     const s=game.view
     $('own').innerHTML=banner(0,s);$('foe').innerHTML=banner(1,s)
     $('round').innerHTML='第<b>'+s.step+'</b>'+(legion()?'回合':'手')
@@ -165,6 +169,11 @@ const TrialUI=(()=>{
   function loop(ms){
     const g=game,f=g.frame
     const dt=Math.min(75,ms-last);last=ms
+    if(mode===2){
+      if(!document.hidden)grid.tick(dt*speed)
+      requestAnimationFrame(loop)
+      return
+    }
     if(!document.hidden&&!$('panel').open&&!g.paused){
       if(f){
         g.elapsed+=dt*speed
@@ -193,7 +202,7 @@ const TrialUI=(()=>{
     $('panel').querySelector('h2').textContent=({help:leg?'军团会战 · 玩法':'行动条对决 · 玩法',log:'战况记录',reset:'重新演武',result:'演武 · '+s.over})[which]
     let html=''
     if(which==='help'){
-      html='<p>赵云领骑、关羽领矛、周瑜领弓，对阵张辽、曹操、徐晃。双方各 3,500 人。两种演武可随时切换，各自保留本页进度。</p>'
+      html='<p>赵云领骑、关羽领矛、周瑜领弓，对阵张辽、曹操、徐晃。双方各 3,500 人。三种演武可随时切换，各自保留本页进度。</p>'
       html+=leg?
         '<p><b>看敌令，三选一，再下达军令。</b>每回合全军按齐射、冲锋、近战顺序作战。同一阶段双方同时出手，溃败部队无法参加下一阶段。</p>'+
         '<p><b>赵云 · 白马穿阵</b>　绕后攻击后军，压制敌方齐射并阻止点火。</p>'+
@@ -227,8 +236,16 @@ const TrialUI=(()=>{
     $('panel').scrollTop=0;cut()
   }
   function swap(m){
-    mode=m;game=sessions[m]
-    history.replaceState(null,'',m===3?'#legion':'#tempo')
+    mode=m
+    history.replaceState(null,'',m===2?'#grid':m===3?'#legion':'#tempo')
+    document.querySelector('main').classList.toggle('grid-play',m===2)
+    if(mode===2){
+      document.title='九宫布阵 ｜ 三国 · 起势'
+      for(const el of document.querySelectorAll('[data-mode]'))el.setAttribute('aria-pressed',+el.dataset.mode===2)
+      grid.render()
+      return
+    }
+    game=sessions[m]
     document.title=(m===3?'军团会战':'行动条对决')+' ｜ 三国 · 起势'
     paint=0;cut();render()
   }
@@ -246,9 +263,9 @@ const TrialUI=(()=>{
   $('close').onclick=()=>$('panel').close()
   $('panel').onclose=cut
   $('panel').onclick=e=>{if(e.target===$('panel'))$('panel').close()}
-  $('help').onclick=()=>show('help')
+  $('help').onclick=()=>mode===2?grid.show('help'):show('help')
   $('log').onclick=()=>show('log')
-  $('reset').onclick=()=>show('reset')
+  $('reset').onclick=()=>mode===2?grid.show('reset'):show('reset')
   $('confirm').onclick=confirm
   $('choices').onclick=e=>{
     const btn=e.target.closest('[data-choice]')
@@ -275,7 +292,7 @@ const TrialUI=(()=>{
   }
   $('sound').onclick=()=>{sound=!sound;setSound();if(sound)Theatre.cue('skill-unit')}
   document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>swap(+el.dataset.mode))
-  window.addEventListener('hashchange',()=>swap(location.hash==='#tempo'?4:3))
+  window.addEventListener('hashchange',()=>swap(readMode()))
   new ResizeObserver(()=>{Theatre.resize();paint=0;hud()}).observe($('field'))
   setSound();swap(mode);requestAnimationFrame(loop)
 })()

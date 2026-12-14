@@ -91,7 +91,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
     options.add_argument('--refresh-x5', action='store_true', help='Keep published code and only update tunnel URL')
-    options.add_argument('--duels-only', action='store_true', help='Update only the two standalone battle trials')
+    options.add_argument('--duels-only', action='store_true', help='Update only the standalone battle trials')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
         publish(os.path.join(temp, 'index'), args.refresh_x5, args.duels_only)

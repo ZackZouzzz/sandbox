@@ -1,4 +1,4 @@
-// node tools/pack-duels.mjs — a self-contained, offline copy of both demos.
+// node tools/pack-duels.mjs — one offline arena with two different landing tabs.
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
@@ -16,17 +16,19 @@ for(const [,key] of roster){
   for(const k of ['figure','cast','spell'])asset('effects/'+k+'-'+key+'.webp')
 }
 for(const k of ['chengdu-field','quarry-field','forest-field','battle-cloud'])asset('effects/'+k+'.webp')
-for(const side of ['ally','enemy'])for(const type of ['horse','bow','spear']){
+for(const side of ['ally','enemy'])for(const type of ['horse','bow','spear','engineer']){
   for(const action of ['poses','fall',...(type==='horse'?['gallop']:[])])asset('effects/'+side+'-'+type+'-'+action+'.webp')
 }
 for(const key of ['cast-fire','cast-charge','cast-blade','skill-unit','critical','strike','victory'])asset('audio/'+key+'.mp3')
-const css=read('duels.css').replace(/url\('([^']+)'\)/g,(_,src)=>'url('+files[src]+')')
+const css=(read('duels.css')+read('grid.css')).replace(/url\('([^']+)'\)/g,(_,src)=>'url('+files[src]+')')
 const stage=read('stage.js')
   .replace("img.src=base+'effects/'+file+'.webp'","img.src=offline[base+'effects/'+file+'.webp']")
   .replace("new Audio(base+'audio/'+key+'.mp3')","new Audio(offline[base+'audio/'+key+'.mp3'])")
 const ui=read('ui.js').replace("u=>'../assets/heroes/'+u.key+'.jpg'","u=>offline['../assets/heroes/'+u.key+'.jpg']")
-const html=read('index.html').replace('<link rel="stylesheet" href="duels.css">',()=>'<style>'+css+'</style>')
-  .replace(/<script src="battle.js">[\s\S]*?<\/body>/,()=>'<script>const offline='+JSON.stringify(files)+';\n'+battle+';\n'+stage+';\n'+ui+'</script></body>')
+const grid=read('grid-ui.js').replace("sprites[u.id]='../assets/effects/'+path+'.webp'", "sprites[u.id]=offline['../assets/effects/'+path+'.webp']")
+const html=read('index.html').replace('<link rel="stylesheet" href="grid.css">','').replace('<link rel="stylesheet" href="duels.css">',()=>'<style>'+css+'</style>')
+  .replace(/<script src="battle.js">[\s\S]*?<\/body>/,()=>'<script>const offline='+JSON.stringify(files)+';\n'+[battle,stage,read('grid.js'),grid,ui].join(';\n')+'</script></body>')
 mkdirSync(join(root,'demos'),{recursive:true})
 writeFileSync(join(root,'demos','duels.html'),html)
+writeFileSync(join(root,'demos','grid.html'),html.replace('const readMode=()=>location.hash===', "const readMode=()=>!location.hash?2:location.hash==="))
 console.log('demos/duels.html',Buffer.byteLength(html),'bytes')
