@@ -7,12 +7,14 @@
 <title>三国 · 起势 ｜ 演武场</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="duels.css">
+<link rel="stylesheet" href="grid.css">
 </head>
 <body>
 <main>
   <header>
     <div class="brand"><b>勢</b><span>三国<span class="dot"> · </span>起势</span></div>
     <nav aria-label="演武模式">
+      <button data-mode="2"><i data-icon="grid"></i>九宫布阵</button>
       <button data-mode="3"><i data-icon="flag"></i>军团会战</button>
       <button data-mode="4"><i data-icon="clock"></i>行动条对决</button>
     </nav>
@@ -23,6 +25,7 @@
       <button id="help" aria-label="玩法说明" title="玩法说明"><i data-icon="help"></i></button>
     </div>
   </header>
+  <section id="gridScene" aria-label="九宫布阵"></section>
   <section id="field" aria-label="演武战场">
     <canvas id="stage"></canvas>
     <div class="sky">
@@ -51,5 +54,7 @@
 <dialog id="panel"><div class="inside"><div class="dialoghead"><h2></h2><button id="close" aria-label="关闭">×</button></div><div id="body"></div></div></dialog>
 <script src="battle.js"></script>
 <script src="stage.js"></script>
+<script src="grid.js"></script>
+<script src="grid-ui.js"></script>
 <script src="ui.js"></script>
 </body></html>
