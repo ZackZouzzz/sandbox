@@ -191,3 +191,35 @@ test('天下讨寇可同时进攻两处，与主地图共享可用兵将和回�
   expect(g.field.busy(slot(1))).toBe('')
   expect(g.field.busy(slot(0))).toBeTruthy()
 })
+
+test('旧版掩护存档保留原战果，不给未上阵的援军追记军功和伤亡',()=>{
+  const g=start()
+  attack(g,0,'bandits')
+  const m=g.state.mission
+  m.aid={kind:'aid',slot:1,team:slot(1).map(g.commandProfile),army,count:1800,percent:30,arrive:m.arrive}
+  m.grid.opening.field.bonus=.30
+  delete m.supportPlan
+  const h=openGame(JSON.parse(JSON.stringify(g.state)))
+  h.settleBattle(m.end+1)
+  const r=h.state.reports[0]
+  expect(r.grid.opening.field.bonus).toBeCloseTo(.30)
+  expect(r.aid.awards).toBeUndefined()
+  expect(r.aid.casualties).toBeUndefined()
+  expect(h.state.wallet.troops).toBe(10000-r.count+r.player)
+  expect(campaignTrace(r.grid).every((f:any)=>f.snap.units.length===14)).toBe(true)
+})
+
+test('主力溃败时援军可独立指挥，敌军转向援军',()=>{
+  const g=start()
+  attack(g,0,'qishan-quarry')
+  const m=g.state.mission
+  g.issueField('aid',m.targetId,1,'square',army,m.start,t+1)
+  const s=campaignState(m.grid,m.arrive+10000)
+  s.round=2
+  for(const u of s.units.slice(0,7))u.hp=0
+  expect(G.front(s)).toBe(2)
+  const frames=G.play(s,{id:null,aim:0,aid:G.autoOrder(s,true,2)})
+  expect(frames.length).toBeGreaterThan(1)
+  expect(frames.flatMap((f:any)=>f.fx).some((x:any)=>x.t>=14)).toBe(true)
+  expect(frames.flatMap((f:any)=>f.fx).some((x:any)=>x.t<7||x.a<7)).toBe(false)
+})

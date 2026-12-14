@@ -90,7 +90,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   const cell=(side,p)=>$('gc-'+side+'-'+p)
   const pos=p=>['前','中','后'][G.depth(p)]+['左','中','右'][G.lane(p)]
   const button=(k,t,prime=false)=>'<button data-do="'+k+'" class="'+(prime?'primary':'')+'">'+t+'</button>'
-  const slots=()=>[0,1,2].map(i=>state.units.slice(i*7,i*7+7).map(u=>u.slot))
+  const slots=()=>(state.joinedRound?[0,1,2]:[0,1]).map(i=>state.units.slice(i*7,i*7+7).map(u=>u.slot))
   const victimCount=(u,a)=>u?G.targets(state,u,a).length:0
   const active=()=>!pending&&!frame&&!state.over
   const moveable=()=>active()&&!auto&&(!undo||G.freeMove(state,force))
