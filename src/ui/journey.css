@@ -1,0 +1,47 @@
+.quest-link{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:46px;margin:0 0 8px;padding:6px 12px;border:1px solid #846942;border-radius:5px;background:linear-gradient(115deg,#26463e,#162c29);color:#e3d1ae;font-size:14px}
+.quest-link strong{font:700 18px KaiTi,STKaiti,serif;color:#ffe2ac;letter-spacing:2px}
+#journey{--line:#a487533f;width:min(500px,96vw);max-height:min(94dvh,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px));margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;color:#fff0cc;background:#142725;border:1px solid #aa8959;box-shadow:0 14px 75px #0009;border-radius:9px;font-size:15px;line-height:1.5}
+#journey::backdrop{background:#080f11c9;backdrop-filter:blur(3px)}
+#journey header,#journey .q-row,#journey nav,#journey .q-path{display:flex;align-items:center;justify-content:space-between;gap:7px}
+#journey header{padding:13px 16px;background-size:cover;background-position:50% 42%;border-bottom:1px solid #957647}
+#journey h2{margin:1px 0;font:700 23px KaiTi,STKaiti,serif;color:#ffdfa4;letter-spacing:1px}
+#journey small{display:block;color:#bacbbd;font-size:13px}
+#journey header small{color:#e6d0a0;letter-spacing:2px}
+#journey button,#journey input,#journey select{box-sizing:border-box;border:1px solid #9573478f;background:#253b34;color:#f3ead8;border-radius:5px;font:inherit;min-width:0;min-height:44px;padding:5px 9px}
+#journey button:disabled{opacity:.6}
+#journey button:active:not(:disabled){filter:brightness(1.4)}
+#journey nav{padding:0 10px;background:#101d1b;border-bottom:1px solid var(--line)}
+#journey nav button{flex:1;font-weight:bold;background:none;border:0;color:#b8bdad;border-radius:0}
+#journey nav .chosen{color:#ffe2a2;box-shadow:inset 0 -2px #d2a267;background:linear-gradient(transparent,#95734726)}
+#journey .q-content{padding:10px 14px 14px}
+#journey .q-row{margin-top:8px}
+#journey .q-row>button{flex:1}
+#journey .q-row select{max-width:64%;flex:1}
+#journey .q-path{gap:4px}
+#journey .q-path button{flex:auto;padding:4px;font-size:14px}
+#journey .q-path.levels{display:grid;grid-template-columns:repeat(9,1fr)}
+#journey .levels button{line-height:16px}
+#journey .q-path .chosen{background:#584026;color:#ffe9b8;border-color:#c69852}
+#journey .q-verse{border-left:2px solid #c09256;padding:8px 12px;background:#28342b;margin:9px 0;color:#e6dabc}
+#journey .q-enemy{padding:7px 1px;border-bottom:1px solid var(--line);font-size:14px}
+#journey .q-enemy small{margin:2px 0}
+#journey .q-guards{display:flex;float:right;margin:0 0 4px 5px}
+#journey .q-guards img{width:34px;height:40px;object-fit:cover;border:1px solid #9c784b;border-radius:3px;margin-left:-3px}
+#journey b,#journey .q-enemy b{color:#f3cb87}
+#journey .q-party{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:5px}
+#journey .q-party label{position:relative;border:1px solid #bb99577a;background:#172420;border-radius:5px;overflow:hidden}
+#journey .q-party img{display:block;width:100%;height:clamp(68px,11dvh,100px);object-fit:cover;object-position:center 28%}
+#journey .q-party small{position:absolute;bottom:44px;left:0;right:0;text-align:center;background:#0b1b19de;color:#ffdf9e;font-size:12px}
+#journey .q-party select{width:100%;padding:4px;font-size:14px;border:none}
+#journey .q-army{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;color:#c9cbb9;text-align:center;font-size:14px;margin-top:8px}
+#journey input{display:block;text-align:center;width:100%;font-size:16px;padding:3px 0;background:#13201e}
+#journey .q-loot{background:linear-gradient(100deg,#403522,#202d25);border:1px solid #786543;border-radius:6px;padding:7px}
+#journey .q-loot.featured{border-color:#edbd6d}
+#journey .q-loot>span:nth-child(2){flex:auto}
+#journey .q-loot button{flex:none;font-size:14px}
+#journey .q-mark{width:36px;height:36px;flex:none;color:#efc57b;background:#45331b;border-radius:50%;padding:3px}
+#journey .q-wide{width:100%;margin-top:10px}
+#journey .primary{background:linear-gradient(#a24e31,#6e2d1f);border-color:#dd9f58;color:#ffe6b2;font-size:17px;font-weight:bold;letter-spacing:1px}
+#journey .q-submit{position:sticky;bottom:0;background:#142725;padding:5px 0}
+#journey [role=status]:not(:empty){position:sticky;bottom:0;background:#21342c;padding:8px 12px;border-top:1px solid #846942;color:#ffe7b6}
+@media(max-width:430px){#journey .q-content{padding:8px 10px}#journey .q-verse{font-size:14px;margin:6px 0;padding:6px 9px}#journey .q-row{margin-top:6px}#journey .q-enemy{padding:4px 0}#journey header{padding:9px 12px}#journey .q-path button{font-size:13px}#journey .q-loot small{font-size:12px}}

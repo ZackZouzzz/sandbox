@@ -1,3 +1,5 @@
+import {challenge,orderJourney,equipRelic} from './systems/journey';
+import {worn} from './systems/journey-data';
 import {campaignGrid,resolveGrid} from './systems/grid-campaign';
 import {acceptsGrid} from './systems/grid-field';
 import {runWeekly,weeklyState,orderWeekly} from './systems/east-weekly';
@@ -368,7 +370,10 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
   function commandProfile(index) {
     if (!state.owned.includes(index)) return null;
     const progress = heroRecord(index);
-    return officerProfile(index,progress,Boolean(state.recruit.equipped['skin-'+heroes[index].asset]));
+    const profile=officerProfile(index,progress,Boolean(state.recruit.equipped['skin-'+heroes[index].asset]));
+    const relic=worn(state,index);
+    if(relic)profile.relic={...relic};
+    return profile;
   }
   function station(index,now=Date.now()) {
     const hero = heroes[index];
@@ -399,6 +404,17 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
     state.regionChoices[region]=choiceId;
     return complete(event.name+' · '+choice.name+' · '+choice.description);
   }
+  function journeySave(message){
+    if(message){state.log=message;persist();}
+    return message;
+  }
+  function startJourney(id,formation,army,team,now=clockNow()){
+    return journeySave(challenge(game,combat,id,formation,army,team,now));
+  }
+  function journeyOrder(cmd,now=clockNow()){
+    return journeySave(orderJourney(game,cmd,now));
+  }
+  function wearRelic(id,key){return journeySave(equipRelic(game,id,key));}
   function eastWeek(now=clockNow()){return weeklyState(state,now);}
   function weeklyFight(week,id,formation,army,team,now=clockNow(),grid=false){
     if(eastWeek(now).start!==week)return '本周战役已轮换，请重新选择关卡';
@@ -724,7 +740,7 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
       ' · '+(mission.player?'归营 '+mission.player+' 人':'队伍已全军覆没')+conquest+
       (mission.commander?' · '+mission.commander.name+'战功 +'+mission.xp:'')+' · 战报已存档');
   }
-  const game = {marchGrid,issueGrid,weeklyGrid,weeklyOrder,orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
+  const game = {startJourney,journeyOrder,wearRelic,marchGrid,issueGrid,weeklyGrid,weeklyOrder,orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
   if(publish)globalThis.Sanguo=game;
   return game;
 }

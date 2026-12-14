@@ -21,7 +21,7 @@ function detach(army,team){
     if(hero){
       const baseline=officers[hero.index].skills[0].amount
       const mastery=(hero.skills[0].amount-baseline)/100
-      return {...profile,level:hero.level,boost:(hero.attack||0)+mastery,type,max}
+      return {...profile,...(hero.relic?{relic:hero.relic}:{}),level:hero.level,boost:(hero.attack||0)+mastery,type,max}
     }
     const [name,skill,shape]=regiments[type]
     return {name:name+'甲乙丙'[i],skill,shape,key:type,type,max,npc:true,level:1}

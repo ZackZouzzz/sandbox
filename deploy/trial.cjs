@@ -17,7 +17,7 @@ const engine = require('./engine/game.cjs');
 const directory = process.env.SANGUO_TRIAL_DIR || path.join(__dirname,'trial-accounts');
 const corridor=require('./corridor.cjs');
 const identity=require('./identity.cjs');
-const sizes={marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,weeklyGrid:5,weeklyOrder:1,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
+const sizes={startJourney:4,journeyOrder:1,wearRelic:2,marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,weeklyGrid:5,weeklyOrder:1,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
 const starts=new Map();
 const random=()=>crypto.randomBytes(4).readUInt32BE(0)/4294967296;
 function reply(res,status,data,headers){
@@ -31,10 +31,13 @@ function valid(op,a){
   if(a.length!==sizes[op]&&!gridHunt&&!(op==='deploy'&&a.length===6&&a[0]==='sanying'&&['volley','fire','wall'].includes(a[5])))return false;
   const idx=x=>Number.isInteger(x)&&x>=0&&x<20;
   const str=x=>typeof x==='string'&&/^[a-z][a-z0-9-]{0,39}$/.test(x);
+  if(op==='wearRelic')return idx(a[0])&&(a[1]===null||str(a[1]));
+  if(op==='startJourney')return str(a[0])&&str(a[1])&&validArmy(a[2])&&Array.isArray(a[3])&&a[3].length===3&&a[3].every(idx);
   if(op==='marchGrid')return str(a[0])&&str(a[1])&&validArmy(a[2])&&Array.isArray(a[3])&&a[3].length===3&&a[3].every(idx)&&
     (a[4]===null||['wall','fire','volley'].includes(a[4]));
-  if(op==='issueGrid'||op==='weeklyOrder'){
+  if(op==='issueGrid'||op==='weeklyOrder'||op==='journeyOrder'){
     const cmd=a[0];
+    if(op==='journeyOrder'&&(!cmd||!Number.isSafeInteger(cmd.serial)))return false;
     if(!cmd||!Number.isSafeInteger(cmd.start)||!Number.isInteger(cmd.round)||cmd.round<1||cmd.round>8)return false;
     if(cmd.finish===true)return true;
     return Array.isArray(cmd.slots)&&cmd.slots.length===7&&cmd.slots.every(Number.isInteger)&&

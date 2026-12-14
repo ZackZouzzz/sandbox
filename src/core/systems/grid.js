@@ -16,7 +16,7 @@ export const Formation = (() => {
   }
   function assemble(sides,bonds,slots){
     const units=sides.flatMap((d,side)=>d.map((v,i)=>({
-      ...v,side,id:side*7+i,i,hp:v.max,slot:slots[side][i],kills:0,status:{},rage:v.level>=5?40:0,hitThisTurn:false
+      ...v,side,id:side*7+i,i,hp:v.max,slot:slots[side][i],kills:0,status:{},rage:v.level>=5?40+(v.relic?.stat==='rage'?v.relic.value:0):0,hitThisTurn:false
     })))
     return {version:gridVersion,round:1,over:false,moved:false,rest:[null,null],bonds,units}
   }
@@ -130,6 +130,12 @@ export const Formation = (() => {
             n*=fieldHit(s,mods,a,t,tags)
             if(a.side)reduction*=1-mods.guard
           }
+          const relic=a.relic,armor=t.relic
+          if(relic&&(relic.stat==='attack'||relic.stat==='opening'&&s.round===1||
+            relic.stat==='finisher'&&t.hp*2<=t.max||relic.stat==='ultimate'&&ultimate&&a.id===id)){
+            n*=1+relic.value/100;tags.push(relic.name+'+'+relic.value+'%')
+          }
+          if(armor?.stat==='guard'){reduction*=1-armor.value/100;tags.push(armor.name+'−'+armor.value+'%')}
           const attack=bondAt(s,a),defense=bondAt(s,t)
           if(attack&&attack.stat!=='guard'){n*=1+attack.percent/100;tags.push(attack.name)}
           if(defense?.stat==='guard'){reduction*=1-defense.percent/100;tags.push(defense.name)}

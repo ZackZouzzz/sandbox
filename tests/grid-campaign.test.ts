@@ -168,6 +168,26 @@ it('本地启动云端 API，跨请求恢复回合，重试不会重复发奖',a
     expect(scored.wallet.elite).toBe(final.wallet.elite+1)
     expect(scored.wallet.troops).toBe(final.wallet.troops)
     expect(scored.reports).toEqual(final.reports)
+    const entry=['bell','square',{spear:22,horse:6,engineer:8,bow:12},team]
+    const active=(await send('startJourney',entry)).journey.active
+    const act={...command(active),serial:active.journey.serial}
+    await send('journeyOrder',[act])
+    const rejoined=(await send('start')).journey.active
+    expect(rejoined.rounds).toHaveLength(1)
+    const idempotent=randomUUID(),complete={...finish(rejoined),serial:rejoined.journey.serial}
+    await send('journeyOrder',[complete],idempotent)
+    await send('journeyOrder',[complete],idempotent)
+    const claimed=await send('journeyOrder',[complete])
+    expect(claimed.wallet.elite).toBe(scored.wallet.elite+1)
+    expect(claimed.heroProgress[9].xp).toBe(scored.heroProgress[9].xp+20)
+    expect(claimed.wallet.troops).toBe(scored.wallet.troops)
+    expect(claimed.eastWeekly).toEqual(scored.eastWeekly)
+    await send('wearRelic',[9,'bell'])
+    await send('wearRelic',[1,'peak'])
+    expect((await send('start')).journey.wear).toEqual({9:'bell'})
+    const replay=(await send('startJourney',entry)).journey.active
+    expect(replay.grid.opening.units[0].relic.name).toBe('铜雀铃')
+    expect((await send('journeyOrder',[complete])).journey.active.rounds).toHaveLength(0)
   }finally{
     clock.mockRestore()
     await new Promise<void>(resolve=>server.close(()=>resolve()))

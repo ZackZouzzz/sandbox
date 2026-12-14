@@ -14,6 +14,7 @@ import {commandPerStar,skillPerStar,maxStars} from '../core/systems/stars';
 import {latestOfficerBattle} from '../core/systems/officer-ledger';
 import {returnBrief} from '../core/systems/return-brief';
 import {preloadUltimatePoster} from '../render/ultimate-cinema';
+import {installJourney,journeyEntry} from './journey';
 import {installEastWeekly} from './east-weekly';
 import {installRoleControls} from './cloud-role';
 import {chooseCloud,onPages} from '../save/cloud';
@@ -187,6 +188,7 @@ export function initInterface() {
     const upgrades = [['skill','升级主动技能'],['forge',record.weapon?'进阶武器':'锻造并装备']];
     const active = state.stations[hero.station]===index;
     return '<div class="hero-profile">'+token(hero)+'<div><small>'+hero.faction+' · '+hero.grade+' · '+hero.style+' · '+record.stars+' 星</small><h1>'+hero.name+'</h1><p>Lv.'+record.level+' · 主将可领 '+g.commandLimit([index])+' 人 · 实战经验 '+record.xp+' · 统军攻击 +'+Math.round(profile.attack*100)+'%</p></div></div>'+
+      '<button class="quest-link" data-journey-hero="'+index+'"><strong>随身宝物</strong><span>'+(profile.relic?.name||'未佩戴')+' · 装备管理 ›</span></button>'+
       growthPanel+starPanel+skillList(hero,record.level,record.skill,record.stars)+
       '<div class="section weapon-row">'+media.image(media.weapons[hero.asset]||media.weapons.default,'器','weapon-art')+'<div><h2 class="section-title">'+hero.weapon+'</h2><p class="hint">'+(record.weapon?'已装备 · '+record.weapon+' 阶 · 全军攻击 +'+record.weapon*7+'%':'可消耗木材和石料锻造')+'</p></div></div>'+
       '<div class="section hero-development">'+upgrades.map(([action,label])=>{
@@ -227,7 +229,7 @@ export function initInterface() {
       chapter.actions.map(([op,label])=>'<button class="btn secondary" data-crossing="'+op+'">'+label+'</button>').join('')+'</section>':'';
     const weeklyEntry=chapterVisible?'<button class="btn secondary" data-east-weekly>江东周战役</button>':'';
     pane.innerHTML=reviewing?preparationPane(g,combat):
-      ((tab==='build'||tab==='battle')?preparationLink(g,combat):'')+(tab==='build'?weeklyEntry+chapterHtml:'')+views[tab]()+(tab==='battle'?(weeklyEntry||(state.campaign.hefei?'<button class="btn secondary" data-east-weekly>江东周战役 · 周战报</button>':''))+chapterHtml:'');
+      ((tab==='build'||tab==='battle')?preparationLink(g,combat):'')+(tab==='build'?journeyEntry(state)+weeklyEntry+chapterHtml:'')+views[tab]()+(tab==='battle'?(weeklyEntry||(state.campaign.hefei?'<button class="btn secondary" data-east-weekly>江东周战役 · 周战报</button>':''))+chapterHtml:'');
     if(tab==='draw')updateClock(state,g.clockNow());
     pane.scrollTop = scroll;
     const rounds=pane.querySelector('.round-pills');
@@ -413,6 +415,7 @@ export function initInterface() {
     });
   }
   const refreshRoles=installRoleControls(g,transact);
+  const openJourney=installJourney(g,combat,transact,()=>update(Date.now()),campaignView,()=>switchTab('draw',true));
   const openEastWeekly=installEastWeekly(g,combat,transact,()=>update(Date.now()),campaignView);
   onOtherTabSave(()=>{if(g.restore())update(Date.now());});
   document.addEventListener('click',event=>{
@@ -446,6 +449,8 @@ export function initInterface() {
       return updatePane(Date.now());
     }
     if(el.hasAttribute('data-military-open'))return news.open();
+    if(el.hasAttribute('data-journey-open'))return openJourney();
+    if(el.dataset.journeyHero!==undefined)return openJourney(Number(el.dataset.journeyHero));
     if(el.hasAttribute('data-east-weekly'))return openEastWeekly();
     if(el.dataset.crossing){
       const op=el.dataset.crossing,chapter=crossingPanel(state);

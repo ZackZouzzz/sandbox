@@ -1,6 +1,32 @@
 "use strict";
 Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 const officers = /* @__PURE__ */ JSON.parse('[{"name":"诸葛亮","faction":"蜀","grade":"名将","asset":"zhuge-liang","station":"farm","bonus":50,"weapon":"羽扇","style":"卧龙","color":"jade","skills":[{"name":"奇门布阵","description":"偶数回合重整军阵，本回合全军攻击提高 18%。","unlock":1,"amount":18,"targets":["attack"],"when":["even"]},{"name":"八门分阵","description":"回合开始时，我方若仍有至少三种兵，全军本回合受到的伤亡减少 10%。","unlock":3,"amount":10,"targets":["guard"],"when":["mixed3"]},{"name":"八阵应变","description":"三种兵在阵且被克阵时，全军减伤提高 16%，并消除当回合敌军的克阵优势。 每战一次。","unlock":5,"amount":16,"targets":["guard"],"when":["mixed3","countered"],"lore":"诸葛亮推演兵法，作八阵图。","source":"三国志·诸葛亮传","ultimate":"zhuge-liang","rule":"cancelEdge"}],"role":"三军解阵","roleHint":"混编至少三种兵，遇到克制己方的阵型时反制。"},{"name":"关羽","faction":"蜀","grade":"名将","asset":"guan-yu","station":"camp","bonus":50,"weapon":"偃月刀","style":"云长","color":"jade","skills":[{"name":"横扫千军","description":"奇数回合挥刀开路，本回合长矛兵攻击提高 32%；须有长矛兵在阵。","unlock":1,"amount":32,"targets":["spear"],"when":["odd"]},{"name":"并辔突进","description":"前两回合，若长矛兵与骑兵均在阵，本回合骑兵攻击提高 16%。","unlock":3,"amount":16,"targets":["horse"],"when":["opening","spear"]},{"name":"白马斩将","description":"有长矛兵且克制敌阵时，全军攻击提高 20%，敌军当回合无法暴击。 每战一次。","unlock":5,"amount":20,"targets":["attack"],"when":["edge","spear"],"lore":"白马之战，关羽望见颜良麾盖，策马入阵斩将，解了白马之围。","source":"三国志·关羽传","ultimate":"guan-yu","rule":"denyCrit"}],"role":"克阵斩将","roleHint":"先看敌方阵型，带长矛兵克阵，封住敌方暴击。"},{"name":"张辽","faction":"魏","grade":"精英","asset":"zhang-liao","station":"camp","bonus":30,"weapon":"贯阵枪","style":"文远","color":"blue","skills":[{"name":"铁骑突阵","description":"奇数回合率骑兵冲阵，本回合骑兵攻击提高 36%；须有骑兵在阵。","unlock":1,"amount":36,"targets":["horse"],"when":["odd"]},{"name":"侧翼驰射","description":"偶数回合若我方骑兵、弓兵均在阵，本回合弓兵攻击提高 22%。","unlock":3,"amount":22,"targets":["bow"],"when":["even","horse"]},{"name":"八百破晓","description":"前两回合若敌军人数不少于我军，本回合全军攻击提高 26%。 每战一次。","unlock":5,"amount":26,"targets":["attack"],"when":["opening","enemyAtLeast"],"lore":"合肥守城时，张辽募得八百勇士，趁清晨突击孙权军。","source":"三国志·张辽传","ultimate":"zhang-liao"}]},{"name":"鲁肃","faction":"吴","grade":"精英","asset":"lu-su","station":"forest","bonus":35,"weapon":"江东长剑","style":"子敬","color":"red","skills":[{"name":"临阵调度","description":"偶数回合调度后队，本回合全军受到的伤亡减少 20%。","unlock":1,"amount":20,"targets":["guard"],"when":["even"]},{"name":"水陆协同","description":"弓兵与工兵均在阵时，本回合这两个兵种的攻击各提高 12%。","unlock":3,"amount":12,"targets":["bow","engineer"],"when":["bow","engineer"]},{"name":"指囷济军","description":"若至少两种兵在阵，粮队抵达，本回合全军减伤提高 24%。 每战一次。","unlock":5,"amount":24,"targets":["guard"],"when":["mixed2"],"lore":"周瑜带兵向鲁肃求粮，鲁肃将自家两座粮仓中的一整仓相赠。","source":"三国志·鲁肃传","ultimate":"lu-su"}]},{"name":"黄盖","faction":"吴","grade":"常备","asset":"huang-gai","station":"quarry","bonus":25,"weapon":"破垒铁鞭","style":"公覆","color":"red","skills":[{"name":"烈火攻坚","description":"偶数回合集中攻坚，本回合工兵攻击提高 42%；须有工兵在阵。","unlock":1,"amount":42,"targets":["engineer"],"when":["even"]},{"name":"火矢掩进","description":"攻打战役要地时，若工兵与弓兵均在阵，本回合弓兵攻击提高 20%。","unlock":3,"amount":20,"targets":["bow"],"when":["siege","engineer"]},{"name":"火船破垒","description":"攻打战役要地时，从第 2 回合起首次有工兵在阵，本回合全军攻击提高 24%。","unlock":5,"amount":24,"targets":["attack"],"when":["siege","second","engineer"]}]},{"name":"曹洪","faction":"魏","grade":"常备","asset":"cao-hong","station":"forest","bonus":25,"weapon":"护军长刀","style":"子廉","color":"blue","skills":[{"name":"坚壁护阵","description":"奇数回合收紧防线，本回合全军受到的伤亡减少 18%。","unlock":1,"amount":18,"targets":["guard"],"when":["odd"]},{"name":"据垒持矛","description":"采用方圆阵且有长矛兵时，本回合长矛兵攻击提高 15%。","unlock":3,"amount":15,"targets":["spear"],"when":["square"]},{"name":"断后拒敌","description":"从第 2 回合起，若敌军存兵至少为我方的两倍，首次令本回合全军受到的伤亡减少 32%。","unlock":5,"amount":32,"targets":["guard"],"when":["second","doubleEnemy"]}]},{"name":"曹操","faction":"魏","grade":"名将","asset":"cao-cao","station":"camp","bonus":40,"weapon":"倚天剑","style":"孟德","color":"blue","skills":[{"name":"分兵合势","description":"偶数回合，若至少两种兵在阵，全军攻击 +18%。","unlock":1,"amount":18,"targets":["attack"],"when":["even","mixed2"]},{"name":"整旅","description":"前两回合有长矛兵时，全军减伤 10%。","unlock":3,"amount":10,"targets":["guard"],"when":["opening","spear"]},{"name":"乌巢断粮","description":"前两回合若有骑兵，骑兵攻击提高 28%。下一回合发动「粮道已断」，全军减伤提高 18%。 每战一次。","unlock":5,"amount":28,"targets":["horse"],"when":["opening"],"lore":"官渡相持时，曹操亲率兵马夜袭乌巢，摧毁袁绍的粮屯。","source":"三国志·武帝纪","ultimate":"cao-cao","follow":{"name":"粮道已断","targets":["guard"],"amount":18}}],"role":"轻骑劫粮","roleHint":"带骑兵打前锋，截粮后下一回合掩护全军。"},{"name":"徐晃","faction":"魏","grade":"精英","asset":"xu-huang","station":"quarry","bonus":35,"weapon":"开山斧","style":"公明","color":"blue","skills":[{"name":"长驱","description":"奇数回合，工兵攻击 +30%。","unlock":1,"amount":30,"targets":["engineer"],"when":["odd"]},{"name":"开道","description":"工兵与长矛兵同在时，长矛兵攻击 +12%。","unlock":3,"amount":12,"targets":["spear"],"when":["engineer"]},{"name":"四冢解围","description":"从第二回合起，若仍有工兵，本回合工兵与长矛兵攻击提高 32%（两兵种均须在阵）。 每战一次。","unlock":5,"amount":32,"targets":["engineer","spear"],"when":["second"],"lore":"樊城被围，徐晃扬言攻围头，实际转攻四冢，破营解围。","source":"三国志·徐晃传","ultimate":"xu-huang"}]},{"name":"于禁","faction":"魏","grade":"常备","asset":"yu-jin","station":"camp","bonus":25,"weapon":"守垒枪","style":"文则","color":"blue","skills":[{"name":"整阵","description":"偶数回合且采用方圆阵，全军减伤 16%。","unlock":1,"amount":16,"targets":["guard"],"when":["even","square"]},{"name":"持节","description":"若长矛兵占我方存兵至少一半，长矛兵攻击 +12%。","unlock":3,"amount":12,"targets":["spear"],"when":["spearMajor"]},{"name":"固垒","description":"从第 3 回合起，首次仍有长矛兵，全军减伤 24%。","unlock":5,"amount":24,"targets":["guard"],"when":["third","spear"]}]},{"name":"赵云","faction":"蜀","grade":"精英","asset":"zhao-yun","station":"camp","bonus":35,"weapon":"龙胆枪","style":"子龙","color":"jade","skills":[{"name":"贯阵","description":"奇数回合，骑兵攻击 +32%。","unlock":1,"amount":32,"targets":["horse"],"when":["odd"]},{"name":"回援","description":"偶数回合若矛、骑同在，全军减伤 12%。","unlock":3,"amount":12,"targets":["guard"],"when":["even","spear","horse"]},{"name":"长坂护主","description":"我军人数少于敌军且仍有骑兵时，本回合全军减伤提高 32%。 每战一次。","unlock":5,"amount":32,"targets":["guard"],"when":["outnumbered","horse"],"lore":"长坂军败，赵云抱着幼主刘禅，保护甘夫人脱离险境。","source":"三国志·赵云传","ultimate":"zhao-yun"}]},{"name":"廖化","faction":"蜀","grade":"常备","asset":"liao-hua","station":"farm","bonus":25,"weapon":"先锋刀","style":"元俭","color":"jade","skills":[{"name":"先登","description":"第 1 回合，长矛兵攻击 +26%。","unlock":1,"amount":26,"targets":["spear"],"when":["first"]},{"name":"续阵","description":"从第 2 回合起，若长矛兵占我方存兵至少一半，全军减伤 8%。","unlock":3,"amount":8,"targets":["guard"],"when":["second","spearMajor"]},{"name":"老将督军","description":"从第 4 回合起，首次仍有长矛兵，全军攻击 +20%。","unlock":5,"amount":20,"targets":["attack"],"when":["fourth","spear"]}]},{"name":"周仓","faction":"蜀","grade":"常备","asset":"zhou-cang","station":"forest","bonus":25,"weapon":"扛旗刀","style":"周将军","color":"jade","skills":[{"name":"护旗","description":"奇数回合有长矛兵时，全军减伤 14%。","unlock":1,"amount":14,"targets":["guard"],"when":["odd","spear"]},{"name":"负重开路","description":"矛、工同在时，工兵攻击 +16%。","unlock":3,"amount":16,"targets":["engineer"],"when":["spear"]},{"name":"据桥","description":"首次敌骑多于我骑且我方有长矛兵时，长矛兵攻击 +28%。","unlock":5,"amount":28,"targets":["spear"],"when":["moreEnemyHorse"]}]},{"name":"周瑜","faction":"吴","grade":"名将","asset":"zhou-yu","station":"forest","bonus":40,"weapon":"指挥剑","style":"公瑾","color":"red","skills":[{"name":"列炬","description":"偶数回合，弓兵攻击 +36%。","unlock":1,"amount":36,"targets":["bow"],"when":["even"]},{"name":"协火","description":"弓、工同在时，工兵攻击 +18%。","unlock":3,"amount":18,"targets":["engineer"],"when":["bow"]},{"name":"赤壁纵火","description":"弓兵、工兵都在阵时，弓兵攻击提高 26%。下一回合如仍有工兵，「余火蔓营」使工兵攻击提高 32%。 每战一次。","unlock":5,"amount":26,"targets":["bow"],"when":["engineer"],"lore":"赤壁对曹军，周瑜采纳黄盖火攻之策，火船乘风引燃敌船和岸营。","source":"三国志·周瑜传","ultimate":"zhou-yu","follow":{"name":"余火蔓营","targets":["engineer"],"amount":32}}],"role":"弓工连攻","roleHint":"弓兵与工兵同阵点火，留住工兵才能打出次回合火攻。"},{"name":"太史慈","faction":"吴","grade":"精英","asset":"taishi-ci","station":"camp","bonus":35,"weapon":"猿臂弓","style":"子义","color":"red","skills":[{"name":"穿杨","description":"奇数回合，弓兵攻击 +32%。","unlock":1,"amount":32,"targets":["bow"],"when":["odd"]},{"name":"策马引弓","description":"偶数回合若弓、骑同在，骑兵攻击 +18%。","unlock":3,"amount":18,"targets":["horse"],"when":["even","bow"]},{"name":"贯棼神射","description":"首回合若有弓兵，神射引领齐发，本回合弓兵攻击提高 40%。 每战一次。","unlock":5,"amount":40,"targets":["bow"],"when":["first"],"lore":"随孙策讨贼时，太史慈一箭贯穿守卒扶楼之手，将其钉在楼梁上。","source":"三国志·太史慈传","ultimate":"taishi-ci"}]},{"name":"韩当","faction":"吴","grade":"常备","asset":"han-dang","station":"farm","bonus":25,"weapon":"江防弓","style":"义公","color":"red","skills":[{"name":"引弦","description":"偶数回合，弓兵攻击 +26%。","unlock":1,"amount":26,"targets":["bow"],"when":["even"]},{"name":"压阵","description":"采用雁行阵且有弓兵时，全军减伤 8%。","unlock":3,"amount":8,"targets":["guard"],"when":["crane","bow"]},{"name":"劲射","description":"从第 3 回合起，首次我方弓兵至少占存兵一半，全军攻击 +18%。","unlock":5,"amount":18,"targets":["attack"],"when":["third","bowMajor"]}]},{"name":"吕布","faction":"群","grade":"名将","asset":"lu-bu","station":"camp","bonus":40,"weapon":"方天戟","style":"奉先","color":"gold","skills":[{"name":"飞骑","description":"奇数回合，骑兵攻击 +38%。","unlock":1,"amount":38,"targets":["horse"],"when":["odd"]},{"name":"扬戟","description":"采用锋矢阵且有骑兵时，全军攻击 +10%。","unlock":3,"amount":10,"targets":["attack"],"when":["wedge","horse"]},{"name":"飞骑陷锋","description":"锋矢阵中骑兵至少占一半时，骑兵攻击提高 30%，当回合全军暴击率提高至 50%。 每战一次。","unlock":5,"amount":30,"targets":["horse"],"when":["wedge","horseMajor"],"lore":"吕布助袁绍击张燕，常与成廉、魏越等骑将冲入敌阵。","source":"三国志·吕布传","ultimate":"lu-bu","rule":"highCrit"}],"role":"重骑突阵","roleHint":"锋矢阵中让骑兵占半数，抢一次高暴击机会。"},{"name":"张角","faction":"群","grade":"精英","asset":"zhang-jiao","station":"farm","bonus":35,"weapon":"九节杖","style":"天公将军","color":"gold","skills":[{"name":"举旌","description":"偶数回合，若我方至少三种兵在阵，全军攻击 +20%。","unlock":1,"amount":20,"targets":["attack"],"when":["even","mixed3"]},{"name":"合众","description":"敌方存兵多于我方时，全军减伤 10%。","unlock":3,"amount":10,"targets":["guard"],"when":["outnumbered"]},{"name":"三十六方","description":"至少三种兵在阵时，各方响应，本回合全军攻击提高 28%。 每战一次。","unlock":5,"amount":28,"targets":["attack"],"when":["mixed3"],"lore":"张角将信众分为三十六方，以黄巾为标识起事。","source":"后汉书·皇甫嵩传","ultimate":"zhang-jiao"}]},{"name":"高顺","faction":"群","grade":"精英","asset":"gao-shun","station":"quarry","bonus":35,"weapon":"陷阵枪","style":"陷阵都督","color":"gold","skills":[{"name":"陷阵","description":"奇数回合，工兵攻击 +32%。","unlock":1,"amount":32,"targets":["engineer"],"when":["odd"]},{"name":"严整","description":"工、矛同在时，全军减伤 10%。","unlock":3,"amount":10,"targets":["guard"],"when":["engineer","spear"]},{"name":"陷阵摧锋","description":"采用锋矢阵且有长矛兵时，本回合长矛兵攻击提高 38%。 每战一次。","unlock":5,"amount":38,"targets":["spear"],"when":["wedge"],"lore":"高顺所部七百余人，铠甲兵器齐整，屡破敌阵，人称陷阵营。","source":"三国志·吕布传 裴注引《英雄记》","ultimate":"gao-shun"}]},{"name":"张梁","faction":"群","grade":"常备","asset":"zhang-liang","station":"farm","bonus":25,"weapon":"黄巾刀","style":"人公将军","color":"gold","skills":[{"name":"破围","description":"奇数回合，长矛兵攻击 +24%。","unlock":1,"amount":24,"targets":["spear"],"when":["odd"]},{"name":"结屯","description":"至少三种兵在阵时，长矛兵攻击 +12%。","unlock":3,"amount":12,"targets":["spear"],"when":["mixed3"]},{"name":"背水","description":"我方存兵首次少于敌方一半时，全军减伤 24%。","unlock":5,"amount":24,"targets":["guard"],"when":["underHalfEnemy"]}]},{"name":"侯成","faction":"群","grade":"常备","asset":"hou-cheng","station":"forest","bonus":25,"weapon":"游骑槊","style":"并州骑将","color":"gold","skills":[{"name":"游骑","description":"偶数回合，骑兵攻击 +26%。","unlock":1,"amount":26,"targets":["horse"],"when":["even"]},{"name":"探路","description":"前两回合若敌阵克我阵且我方有骑兵，全军减伤 10%。","unlock":3,"amount":10,"targets":["guard"],"when":["opening","countered","horse"]},{"name":"绕营","description":"从第 2 回合起，首次敌阵中弓兵多于长矛兵且我方有骑兵，骑兵攻击 +28%。","unlock":5,"amount":28,"targets":["horse"],"when":["second","enemyBowOverSpear"]}]}]');
+const starCosts = [10, 20, 30, 50];
+const maxStars = starCosts.length + 1;
+const shardsPerCopy = 10;
+const commandPerStar = 5;
+const skillPerStar = 3;
+function skillPower(skill, rank, stars) {
+  return skill.amount + (skill.unlock === 1 ? (rank - 1) * 8 : 0) + (stars - 1) * skillPerStar;
+}
+function remainingShards(stars, shards) {
+  return Math.max(0, starCosts.slice(stars - 1).reduce((sum2, cost) => sum2 + cost, 0) - shards);
+}
+function officerProfile(index, progress, skin = false) {
+  const hero = officers[index];
+  return {
+    index,
+    name: hero.name,
+    asset: hero.asset,
+    weapon: progress.weapon ? hero.weapon : null,
+    level: progress.level,
+    stars: progress.stars,
+    attack: ((progress.level - 1) * 5 + progress.weapon * 7 + (progress.stars - 1) * commandPerStar) / 100,
+    faction: hero.faction,
+    skin,
+    skills: hero.skills.filter((s) => s.unlock <= progress.level).map((s) => ({ ...s, amount: skillPower(s, progress.skill, progress.stars) }))
+  };
+}
 function weeklyTactic(id, turn, opening, live, formation) {
   let met, crew, label, percent;
   if (id === "weekly-fire" && turn === 2) {
@@ -37,6 +63,116 @@ function riverOrder(plan2, ready, targets2) {
     }
   }
   return options.sort((a, b) => b.score - a.score)[0] || { id: null, aim: 0 };
+}
+const relic = (name, stat, value) => ({ name, stat, value });
+const story = [
+  {
+    id: "bell",
+    name: "空车夜归",
+    enemy: "劫粮游骑",
+    region: "west",
+    art: "chengdu-field",
+    formation: "wedge",
+    battlefield: "plain",
+    soldiers: [6, 12, 4, 4],
+    limit: 48,
+    loot: relic("铜雀铃", "opening", 28),
+    intro: "三更，青川城下只回来一匹驮马。马鞍上的铜铃还缠着半截染血的粮袋，蹄印一路向北。",
+    ending: "驮马认出了老车夫。车夫说，粮队被逼上了旧栈道。有人在桥头举着青川的令旗。",
+    hint: "敌骑绕后。把长矛兵放在同路前排，保护后方武将。",
+    plan: [22, 6, 8, 12]
+  },
+  {
+    id: "bridge",
+    name: "栈桥疑旗",
+    enemy: "山道伏弩",
+    region: "west",
+    art: "front-west",
+    formation: "crane",
+    battlefield: "pass",
+    soldiers: [8, 4, 6, 16],
+    limit: 48,
+    loot: relic("护心镜", "guard", 18),
+    intro: "那面旗的绣线反了。第一辆粮车刚到桥心，崖上便亮起火把。车夫伏在车辕下，朝你挥手。",
+    ending: "桥头旗手扔下了假印和一张渡口的船单。末行写着「天亮前，一把火烧净」。",
+    hint: "栈道不利骑兵。用锋矢阵克制雁行阵，工兵能掩护身后一格。",
+    plan: [12, 6, 12, 18]
+  },
+  {
+    id: "ferry",
+    name: "火照江津",
+    enemy: "截江别部",
+    region: "east",
+    art: "hengjiang-field",
+    formation: "square",
+    battlefield: "fort",
+    soldiers: [12, 4, 14, 10],
+    limit: 48,
+    loot: relic("青川印", "attack", 16),
+    intro: "江雾散了，渡口的木垒后排着十几辆粮车。守军在泼油，老车夫却指着水下的暗桩。",
+    ending: "暗桩倒下，粮船顺水入城。老车夫把一枚旧印交给你，印底刻着九层楼阁。城北的试炼塔开门了。",
+    hint: "关隘使工兵增伤 30%。雁行阵克制方圆阵，先破木垒。",
+    plan: [10, 6, 18, 14]
+  }
+];
+const seals = {
+  breach: { name: "联营", goal: "首轮击溃至少一名敌将", percent: 35 },
+  shelter: { name: "乱心", goal: "第二轮开始时我方三将均在场", percent: 40 },
+  rush: { name: "背水", goal: "首轮击退四分之一敌军", percent: 45 }
+};
+const tower = [
+  ["oak", "伏林", "林中伏兵", "woods", "crane", [10, 5, 9, 20], 56, "shelter", [14, 8, 12, 22], relic("流云佩", "finisher", 35)],
+  ["wall", "铁壁", "重甲军", "fort", "square", [17, 5, 18, 8], 56, "rush", [12, 6, 22, 16], relic("玄铁符", "guard", 23)],
+  ["storm", "黄天", "张角", "heights", "crane", [12, 6, 10, 22], 60, "breach", [12, 10, 12, 26], relic("太平残卷", "rage", 30), ["zhang-jiao", "zhang-liang", "hou-cheng"], 3],
+  ["cliff", "栈道", "险道枪阵", "pass", "square", [24, 8, 16, 8], 66, "breach", [18, 6, 16, 26], relic("山河图", "opening", 42)],
+  ["wind", "追风", "轻骑前锋", "plain", "wedge", [10, 30, 8, 12], 70, "shelter", [32, 10, 10, 18], relic("白马缨", "attack", 20)],
+  ["ford", "逍遥津", "张辽", "plain", "wedge", [12, 28, 10, 14], 76, "rush", [34, 12, 12, 18], relic("虎贲令", "ultimate", 45), ["zhang-liao", "xu-huang", "yu-jin"], 5],
+  ["ember", "烽烟", "烈火营", "woods", "crane", [13, 9, 14, 34], 82, "rush", [20, 14, 16, 32], relic("赤羽扇", "rage", 60)],
+  ["gate", "陷阵", "高顺", "fort", "square", [24, 10, 28, 14], 88, "shelter", [18, 10, 34, 26], relic("玄武镜", "guard", 30), ["gao-shun", "hou-cheng", "zhang-liang"], 5],
+  ["peak", "无双", "吕布", "plain", "wedge", [22, 44, 12, 22], 96, "breach", [44, 14, 14, 24], relic("飞将金印", "attack", 28), ["lu-bu", "gao-shun", "hou-cheng"], 7]
+].map(([id, name, enemy, battlefield, formation, soldiers, limit, seal, plan2, loot, foes, level], i) => ({
+  id,
+  name,
+  enemy,
+  battlefield,
+  formation,
+  soldiers,
+  limit,
+  seal,
+  plan: plan2,
+  loot,
+  foes,
+  level,
+  floor: i + 1,
+  power: [4, 8, 18, 22, 26, 32, 36, 42, 50][i],
+  region: "central",
+  art: { woods: "forest-field", fort: "quarry-field", pass: "front-west", heights: "front-central" }[battlefield] || "front-camp",
+  ending: i === 8 ? "九层灯火尽明。飞将金印归你，试炼塔已全部通关。" : "守军让开石阶，上一层的号角已经响起。"
+}));
+const chapters = [...story, ...tower];
+const chapterById = (id) => chapters.find((c) => c.id === id);
+const cleared = (state, id) => {
+  var _a, _b;
+  return Number.isInteger((_b = (_a = state.journey) == null ? void 0 : _a.won) == null ? void 0 : _b[id]);
+};
+function unlocked(state, chapter) {
+  const i = chapters.indexOf(chapter);
+  return i === 0 || i > 0 && cleared(state, chapters[i - 1].id);
+}
+function worn(state, id) {
+  var _a, _b, _c;
+  const key2 = (_b = (_a = state.journey) == null ? void 0 : _a.wear) == null ? void 0 : _b[id];
+  return key2 && cleared(state, key2) ? (_c = chapterById(key2)) == null ? void 0 : _c.loot : void 0;
+}
+function towerOrder(s) {
+  const key2 = s.field.site.seal, rule = seals[key2];
+  if (!rule || s.round !== 2) return null;
+  const live = (side) => s.units.filter((u) => u.side === side && u.i < 3 && u.hp).length;
+  const lost2 = s.units.slice(7).reduce((n, u) => n + u.max - u.hp, 0);
+  const need = Math.ceil(s.units.slice(7).reduce((n, u) => n + u.max, 0) / 4);
+  const met = key2 === "breach" ? live(1) < 3 : key2 === "shelter" ? live(0) === 3 : lost2 >= need;
+  const result = key2 === "breach" ? "击溃敌将 " + (3 - live(1)) + " / 1" : key2 === "shelter" ? "我方在场 " + live(0) + " / 3" : "击退 " + lost2 + " / " + need;
+  return { label: rule.name, crew: result, side: "enemy", percent: met ? 0 : rule.percent, met, tower: true };
 }
 const formations$1 = { "power": 35, "critical": 4 };
 const terrain = { "pass": { "name": "栈道", "units": { "horse": -25 }, "formations": { "wedge": -8, "square": 8 }, "note": "地势狭窄，骑兵难以冲锋" }, "heights": { "name": "高地", "units": { "bow": 15 }, "formations": { "crane": 6 }, "note": "弓队居高临下" }, "fort": { "name": "关隘", "units": { "engineer": 30 }, "formations": { "square": 8 }, "note": "工兵破垒，方圆阵依垒稳守" }, "woods": { "name": "林地", "units": { "horse": -12 }, "formations": { "crane": 10 }, "note": "雁行阵可借林设伏" }, "plain": { "name": "平原", "units": {}, "formations": {}, "note": "各兵种可正常展开" } };
@@ -79,9 +215,9 @@ function describeEffect(effect) {
 }
 function unitSpecialties(team) {
   const byUnit = /* @__PURE__ */ new Map();
-  for (const officer of team) {
-    const stat = specialties[officer.asset];
-    if (stat && !byUnit.has(stat)) byUnit.set(stat, { stat, percent: data.specialtyPower, name: officer.name, asset: officer.asset });
+  for (const officer2 of team) {
+    const stat = specialties[officer2.asset];
+    if (stat && !byUnit.has(stat)) byUnit.set(stat, { stat, percent: data.specialtyPower, name: officer2.name, asset: officer2.asset });
   }
   return [...byUnit.values()];
 }
@@ -217,32 +353,6 @@ function tacticAt(land2, turn, army) {
     total,
     blocked: total > 0 && count2 * 3 >= total,
     modifier: tactic.side === "ally" ? -tactic.percent : tactic.percent
-  };
-}
-const starCosts = [10, 20, 30, 50];
-const maxStars = starCosts.length + 1;
-const shardsPerCopy = 10;
-const commandPerStar = 5;
-const skillPerStar = 3;
-function skillPower(skill, rank, stars) {
-  return skill.amount + (skill.unlock === 1 ? (rank - 1) * 8 : 0) + (stars - 1) * skillPerStar;
-}
-function remainingShards(stars, shards) {
-  return Math.max(0, starCosts.slice(stars - 1).reduce((sum2, cost) => sum2 + cost, 0) - shards);
-}
-function officerProfile(index, progress, skin = false) {
-  const hero = officers[index];
-  return {
-    index,
-    name: hero.name,
-    asset: hero.asset,
-    weapon: progress.weapon ? hero.weapon : null,
-    level: progress.level,
-    stars: progress.stars,
-    attack: ((progress.level - 1) * 5 + progress.weapon * 7 + (progress.stars - 1) * commandPerStar) / 100,
-    faction: hero.faction,
-    skin,
-    skills: hero.skills.filter((s) => s.unlock <= progress.level).map((s) => ({ ...s, amount: skillPower(s, progress.skill, progress.stars) }))
   };
 }
 const interceptOrders = { volley: "压弩营", fire: "断火船", wall: "破后垒" };
@@ -407,7 +517,7 @@ function fieldArmy(s, side) {
 }
 function fieldRules(b, target, team, army, formation, bonus, pact) {
   const terrain2 = terrainFor(target) || { name: "平原", note: "无额外地形修正", units: {}, formations: {} };
-  const site = { weekly: target.weekly, veteran: target.veteran, elite: !!target.elite, formation: target.formation, order: target.order };
+  const site = { seal: target.seal, weekly: target.weekly, veteran: target.veteran, elite: !!target.elite, formation: target.formation, order: target.order };
   const formationNames = Object.fromEntries(gridFormations.map((k) => [k, b.formations[k].name]));
   const counters = Object.fromEntries(b.unitIds.map((k) => [k, b.unitTypes[k].beats]));
   return {
@@ -430,7 +540,7 @@ function fieldRound(s) {
   const f = s.field, turn = s.round, army = fieldArmy(s, 0), enemy = fieldArmy(s, 1);
   const formation = f.formation, enemyFormation = roundFormation(f.site, turn);
   const tactic = tacticAt(f.land, turn, army);
-  const water = f.site.weekly ? weeklyTactic(f.site.weekly, turn, f.army, army, formation) : f.site.veteran === "poxiao" && turn === 1 && count$1(army) >= count$1(enemy) ? { label: "八百破晓", side: "enemy", percent: 26, crew: "我军不占人数劣势，张辽抢攻" } : veteranMove(f.site, turn, f.army, army);
+  const water = f.site.seal ? towerOrder(s) : f.site.weekly ? weeklyTactic(f.site.weekly, turn, f.army, army, formation) : f.site.veteran === "poxiao" && turn === 1 && count$1(army) >= count$1(enemy) ? { label: "八百破晓", side: "enemy", percent: 26, crew: "我军不占人数劣势，张辽抢攻" } : veteranMove(f.site, turn, f.army, army);
   const event2 = tactic ? {
     label: tactic.name,
     side: tactic.side,
@@ -577,18 +687,21 @@ const Formation = /* @__PURE__ */ (() => {
     return assemble(drafts.map(muster), drafts.map(teamBonds), slots);
   }
   function assemble(sides, bonds2, slots) {
-    const units = sides.flatMap((d, side) => d.map((v, i) => ({
-      ...v,
-      side,
-      id: side * 7 + i,
-      i,
-      hp: v.max,
-      slot: slots[side][i],
-      kills: 0,
-      status: {},
-      rage: v.level >= 5 ? 40 : 0,
-      hitThisTurn: false
-    })));
+    const units = sides.flatMap((d, side) => d.map((v, i) => {
+      var _a;
+      return {
+        ...v,
+        side,
+        id: side * 7 + i,
+        i,
+        hp: v.max,
+        slot: slots[side][i],
+        kills: 0,
+        status: {},
+        rage: v.level >= 5 ? 40 + (((_a = v.relic) == null ? void 0 : _a.stat) === "rage" ? v.relic.value : 0) : 0,
+        hitThisTurn: false
+      };
+    }));
     return { version: gridVersion, round: 1, over: false, moved: false, rest: [null, null], bonds: bonds2, units };
   }
   function move(s, from, to, side = 0) {
@@ -715,6 +828,15 @@ const Formation = /* @__PURE__ */ (() => {
             n *= fieldHit(s, mods, a2, t, tags);
             if (a2.side) reduction *= 1 - mods.guard;
           }
+          const relic2 = a2.relic, armor = t.relic;
+          if (relic2 && (relic2.stat === "attack" || relic2.stat === "opening" && s.round === 1 || relic2.stat === "finisher" && t.hp * 2 <= t.max || relic2.stat === "ultimate" && ultimate && a2.id === id)) {
+            n *= 1 + relic2.value / 100;
+            tags.push(relic2.name + "+" + relic2.value + "%");
+          }
+          if ((armor == null ? void 0 : armor.stat) === "guard") {
+            reduction *= 1 - armor.value / 100;
+            tags.push(armor.name + "−" + armor.value + "%");
+          }
           const attack = bondAt(s, a2), defense = bondAt(s, t);
           if (attack && attack.stat !== "guard") {
             n *= 1 + attack.percent / 100;
@@ -839,7 +961,7 @@ function detach(army, team) {
     if (hero) {
       const baseline = officers[hero.index].skills[0].amount;
       const mastery = (hero.skills[0].amount - baseline) / 100;
-      return { ...profile, level: hero.level, boost: (hero.attack || 0) + mastery, type, max };
+      return { ...profile, ...hero.relic ? { relic: hero.relic } : {}, level: hero.level, boost: (hero.attack || 0) + mastery, type, max };
     }
     const [name, skill, shape] = regiments[type];
     return { name: name + "甲乙丙"[i], skill, shape, key: type, type, max, npc: true, level: 1 };
@@ -945,6 +1067,91 @@ function resolveGrid(m, command2, now, timeout = false) {
     if (timeout) m.grid.timeout = true;
   }
   return true;
+}
+const keys = ["spear", "horse", "engineer", "bow"];
+const roster = (values) => Object.fromEntries(keys.map((k, i) => [k, values[i]]));
+const guest = (id, level = 1) => officerProfile(id, { level, stars: 1, skill: 1, weapon: 0 });
+const officer = (asset) => officers.findIndex((h) => h.asset === asset);
+function journeyRoster(g) {
+  const ids = g.orderedOfficers();
+  for (const asset of ["liao-hua", "zhou-cang", "han-dang"]) {
+    if (ids.length >= 3) break;
+    const id = officer(asset);
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+function journeyLimit(g, c, team) {
+  return Math.min(c.limit, g.commandLimit(team));
+}
+function challenge(g, b, id, formation, army, team, now) {
+  var _a, _b, _c;
+  const s = g.state, c = chapterById(id), rosterIds = journeyRoster(g);
+  if (((_a = s.journey) == null ? void 0 : _a.active) || !c || !unlocked(s, c) || !gridFormations.includes(formation) || !Array.isArray(team) || team.length !== 3 || new Set(team).size !== 3 || !team.every((x) => rosterIds.includes(x)) || !army || Object.keys(army).length !== 4 || !keys.every((k) => Number.isInteger(army[k]) && army[k] >= 0) || b.total(army) !== journeyLimit(g, c, team)) return "";
+  const heroes = team.map((i) => g.commandProfile(i) || { ...guest(i), guest: true });
+  const rule = seals[c.seal];
+  const target = {
+    id,
+    name: c.name,
+    enemy: c.enemy,
+    region: c.region,
+    formation: c.formation,
+    battlefield: c.battlefield,
+    enemyBonus: (c.power || 0) / 100,
+    seal: c.seal,
+    defenders: roster(c.soldiers),
+    march: 0,
+    loot: {},
+    opposition: (_b = c.foes) == null ? void 0 : _b.map((asset) => guest(officer(asset), c.level)),
+    scouting: rule ? rule.name + " · " + rule.goal + "，否则第二轮守军增伤 " + rule.percent + "%。" : c.hint
+  };
+  const m = campaignGrid(b, id, target, formation, army, heroes, now, 0, null);
+  const run = (_c = s.journey) != null ? _c : s.journey = { won: {}, wear: {}, serial: 0, reports: {} };
+  m.journey = { serial: ++run.serial, chapter: id, art: c.art };
+  m.practice = target;
+  m.end = m.battleEnd = Number.MAX_SAFE_INTEGER;
+  run.active = m;
+  return c.name + " · 已列阵";
+}
+function orderJourney(g, cmd, now) {
+  var _a;
+  const s = g.state, run = s.journey, m = run == null ? void 0 : run.active;
+  if (!m || (cmd == null ? void 0 : cmd.serial) !== m.journey.serial || !resolveGrid(m, cmd, now)) return "";
+  if (!m.outcome) return "第 " + m.rounds.length + " 回合已保存";
+  const c = chapterById(m.targetId), victory2 = m.outcome === "win", first = victory2 && !cleared(s, c.id);
+  const loss2 = m.count - m.player;
+  if (victory2) run.won[c.id] = Math.min(loss2, (_a = run.won[c.id]) != null ? _a : Infinity);
+  m.journey.first = first;
+  m.end = now;
+  m.awards = [];
+  if (first) {
+    m.journey.loot = { ...c.loot };
+    m.loot = { elite: c.floor && c.floor % 3 === 0 ? 2 : 1 };
+    s.wallet.elite += m.loot.elite;
+    for (const h of m.team.filter((h2) => !h2.guest)) {
+      const p = g.heroRecord(h.index), xp = c.floor ? 25 + c.floor * 5 : 20;
+      p.xp += xp;
+      s.heroProgress[h.index] = p;
+      m.awards.push({ name: h.name, index: h.index, xp });
+    }
+  }
+  run.reports[c.id] = m;
+  delete run.active;
+  return c.name + " · " + (first ? "首胜，获得" + c.loot.name : victory2 ? "再战获胜" : "可调整编队再战");
+}
+function equipRelic(g, hero, id) {
+  const s = g.state, run = s.journey;
+  if (!run || !Number.isInteger(hero) || !s.owned.includes(hero)) return "";
+  if (id === null) {
+    if (!run.wear[hero]) return "";
+    delete run.wear[hero];
+    return g.heroes[hero].name + "已卸下宝物";
+  }
+  const c = chapterById(id);
+  if (!c || !cleared(s, id)) return "";
+  for (const [owner, key2] of Object.entries(run.wear)) if (key2 === id) delete run.wear[owner];
+  run.wear[hero] = id;
+  return g.heroes[hero].name + "已佩戴" + c.loot.name;
 }
 const stages = [
   {
@@ -1653,8 +1860,8 @@ function firstMarch(game, battle, now) {
     }
   }
   const team = s.owned.slice(0, 1), leader = team.length ? game.heroes[team[0]].name : "青川守军";
-  const roster = kinds2.filter((k) => army[k]).map((k) => battle.unitTypes[k].name + " " + army[k]).join("、");
-  return step(4, "首战编队已备好", leader + "领" + roster + "。敌方有 6 人，已选能克制雁行阵的锋矢阵。", "出征流寇营地 · " + total + " 人", "dispatch", { army, team, total });
+  const roster2 = kinds2.filter((k) => army[k]).map((k) => battle.unitTypes[k].name + " " + army[k]).join("、");
+  return step(4, "首战编队已备好", leader + "领" + roster2 + "。敌方有 6 人，已选能克制雁行阵的锋矢阵。", "出征流寇营地 · " + total + " 人", "dispatch", { army, team, total });
 }
 const town = { "minutes": 30, "rotation": ["raid", "merchant", "scholar"] };
 const field = { "minutes": 20, "rotation": ["convoy", null] };
@@ -2117,7 +2324,10 @@ function initGame(storage = { read: readSave, write: writeSave }, publish = true
   function commandProfile(index) {
     if (!state.owned.includes(index)) return null;
     const progress = heroRecord(index);
-    return officerProfile(index, progress, Boolean(state.recruit.equipped["skin-" + heroes[index].asset]));
+    const profile = officerProfile(index, progress, Boolean(state.recruit.equipped["skin-" + heroes[index].asset]));
+    const relic2 = worn(state, index);
+    if (relic2) profile.relic = { ...relic2 };
+    return profile;
   }
   function station(index, now = Date.now()) {
     const hero = heroes[index];
@@ -2150,6 +2360,22 @@ function initGame(storage = { read: readSave, write: writeSave }, publish = true
     pay(choice.cost);
     state.regionChoices[region] = choiceId;
     return complete(event2.name + " · " + choice.name + " · " + choice.description);
+  }
+  function journeySave(message) {
+    if (message) {
+      state.log = message;
+      persist();
+    }
+    return message;
+  }
+  function startJourney(id, formation, army, team, now = clockNow()) {
+    return journeySave(challenge(game, combat2, id, formation, army, team, now));
+  }
+  function journeyOrder(cmd, now = clockNow()) {
+    return journeySave(orderJourney(game, cmd, now));
+  }
+  function wearRelic(id, key2) {
+    return journeySave(equipRelic(game, id, key2));
   }
   function eastWeek(now = clockNow()) {
     return weeklyState(state, now);
@@ -2506,7 +2732,7 @@ function initGame(storage = { read: readSave, write: writeSave }, publish = true
     state.mission = null;
     return complete((((_f = mission.convoy) == null ? void 0 : _f.name) || target.name) + " · " + combat2.outcomes[mission.outcome] + " · " + (mission.player ? "归营 " + mission.player + " 人" : "队伍已全军覆没") + conquest + (mission.commander ? " · " + mission.commander.name + "战功 +" + mission.xp : "") + " · 战报已存档");
   }
-  const game = { marchGrid, issueGrid, weeklyGrid, weeklyOrder, orderedOfficers, expeditionTeams, saveExpeditionTeam, choosePreparationTeam, assignedPreparationTeam, militaryNews, resolveNews, eastWeek, weeklyFight, officerGrowth, commandGrowth, campaignTarget, crossingOrder, collectPreparation, savePreparation, adjustPreparation, confirmPreparation, trainPreparation, preparationBatch, commandLimit, commandText, production, supplyPeriod, scoutRoute, convoyUnlocked, startConvoy, chooseBridge, restore, clockNow, exchange, reconcile, probabilities, alliance, resources, buildings, maxBuildingLevel, heroes, tasks, state, canAfford, jobSpec, troopCap, work, upgrade, draw, station, heroRecord, development, develop, commandProfile, guideStep, guideAct, finishGuide, showRecovery, deploy, settleBattle, controlled, regionalEvents, regionalPact, chooseRegionPact, frontPreference, frontPlan, expeditionGoals, claimExpedition, campaignLock, supplyYield, supply, collectSupply, get saveAvailable() {
+  const game = { startJourney, journeyOrder, wearRelic, marchGrid, issueGrid, weeklyGrid, weeklyOrder, orderedOfficers, expeditionTeams, saveExpeditionTeam, choosePreparationTeam, assignedPreparationTeam, militaryNews, resolveNews, eastWeek, weeklyFight, officerGrowth, commandGrowth, campaignTarget, crossingOrder, collectPreparation, savePreparation, adjustPreparation, confirmPreparation, trainPreparation, preparationBatch, commandLimit, commandText, production, supplyPeriod, scoutRoute, convoyUnlocked, startConvoy, chooseBridge, restore, clockNow, exchange, reconcile, probabilities, alliance, resources, buildings, maxBuildingLevel, heroes, tasks, state, canAfford, jobSpec, troopCap, work, upgrade, draw, station, heroRecord, development, develop, commandProfile, guideStep, guideAct, finishGuide, showRecovery, deploy, settleBattle, controlled, regionalEvents, regionalPact, chooseRegionPact, frontPreference, frontPlan, expeditionGoals, claimExpedition, campaignLock, supplyYield, supply, collectSupply, get saveAvailable() {
     return saveAvailable;
   } };
   if (publish) globalThis.Sanguo = game;
@@ -2611,17 +2837,17 @@ function initBattle() {
     bow: { name: "弓兵", short: "弓", beats: "engineer", attack: 1.06, batch: 6, seconds: 8, cost: { food: 30, wood: 25 }, desc: "克制工兵" }
   };
   const unitIds2 = Object.keys(unitTypes);
-  const total = (roster) => unitIds2.reduce((sum2, id) => sum2 + (roster[id] || 0), 0);
+  const total = (roster2) => unitIds2.reduce((sum2, id) => sum2 + (roster2[id] || 0), 0);
   const spearRoster = (count2) => ({ spear: count2, horse: 0, engineer: 0, bow: 0 });
   function apportion(weights, count2) {
     const size = total(weights);
     if (!size) return spearRoster(0);
     const raw = unitIds2.map((id) => ({ id, share: count2 * (weights[id] || 0) / size }));
-    const roster = Object.fromEntries(raw.map(({ id, share }) => [id, Math.floor(share)]));
+    const roster2 = Object.fromEntries(raw.map(({ id, share }) => [id, Math.floor(share)]));
     raw.sort((a, b) => b.share % 1 - a.share % 1);
-    const unused = count2 - total(roster);
-    for (const { id } of raw.slice(0, unused)) roster[id]++;
-    return roster;
+    const unused = count2 - total(roster2);
+    for (const { id } of raw.slice(0, unused)) roster2[id]++;
+    return roster2;
   }
   function defendingArmy(target) {
     if (target.defenders) return { ...target.defenders };
@@ -2689,9 +2915,9 @@ function initBattle() {
     const ratio = (tactic == null ? void 0 : tactic.side) === "enemy" ? attack / (defence * modifier) : attack * modifier / defence;
     return (water == null ? void 0 : water.side) === "enemy" ? ratio / opening : ratio * opening;
   }
-  function afterLosses(roster, count2) {
-    const losses = apportion(roster, count2);
-    return Object.fromEntries(unitIds2.map((id) => [id, (roster[id] || 0) - losses[id]]));
+  function afterLosses(roster2, count2) {
+    const losses = apportion(roster2, count2);
+    return Object.fromEntries(unitIds2.map((id) => [id, (roster2[id] || 0) - losses[id]]));
   }
   function simulate(army, formationId, target, random, bonus, team, pact) {
     var _a, _b, _c, _d;
@@ -3136,8 +3362,8 @@ function reserve(w, m, now, random) {
   Object.assign(m, { code: String(1e5 + number), phase: "invite", due: now + 5 * minute });
   return "约战码 " + m.code + " · 好友应约后同时出发";
 }
-function launchPair(w, n, host, guest, now) {
-  for (const [m, peer] of [[host, guest], [guest, host]]) {
+function launchPair(w, n, host, guest2, now) {
+  for (const [m, peer] of [[host, guest2], [guest2, host]]) {
     const r = plan(n, m.army, now);
     Object.assign(m, r, { peer: peer.id, leader: host.id, phase: "march", start: now, arrive: now + r.travel, landing: now + r.travel, due: now + r.travel });
   }
@@ -3146,7 +3372,7 @@ function launchPair(w, n, host, guest, now) {
   n.status = "locked";
   if (kinds[n.kind].tier === "boss" && !n.deadline) n.deadline = now + 12 * minute;
   for (const other of invitations(w).filter((m) => m.node === n.id)) releaseInvitation(w, other, "另一支联军已应约，退还行粮");
-  event(w, now, n, "第 " + host.no + "、" + guest.no + " 路军相约合击");
+  event(w, now, n, "第 " + host.no + "、" + guest2.no + " 路军相约合击");
 }
 function rallyView(w, who, h, now) {
   const own = w.marches[h == null ? void 0 : h.active], host = (own == null ? void 0 : own.leader) ? w.marches[own.leader] : (own == null ? void 0 : own.phase) === "invite" ? own : w.marches[h == null ? void 0 : h.invitation];
@@ -3176,7 +3402,7 @@ function rallyView(w, who, h, now) {
   };
 }
 function fightPair(w, n, first, at, random, report2, retreat2, targetOf2) {
-  const host = w.marches[first.leader], guest = w.marches[host.peer], parties = [host, guest], tier = kinds[n.kind].tier;
+  const host = w.marches[first.leader], guest2 = w.marches[host.peer], parties = [host, guest2], tier = kinds[n.kind].tier;
   const pool = Math.min(n.hp, tier === "boss" ? 32 : n.hp), before = n.hp;
   const fronts = [Math.ceil(pool / 2), Math.floor(pool / 2)];
   const results = parties.map((m, i) => {
@@ -3575,6 +3801,11 @@ function openGame(state) {
 }
 function command(game, op, args, random, now = Date.now()) {
   switch (op) {
+    case "wearRelic":
+      return game.wearRelic(...args);
+    case "journeyOrder":
+    case "startJourney":
+      return game[op](...args, now);
     case "marchGrid":
       return game.marchGrid(...args, now);
     case "issueGrid":
