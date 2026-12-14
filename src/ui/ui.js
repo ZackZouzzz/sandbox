@@ -199,6 +199,7 @@ export function initInterface() {
     if(expeditionEditor)return teamEditor.render();
     if (state.owned.includes(inspectingHero)) return heroHall(inspectingHero);
     return details('武将名册','已收录 '+state.owned.length+' / '+heroes.length+' 名','flag')+
+      '<button class="btn" type="button" data-open-grid>九宫演武 · 自由布阵</button>'+
       '<button class="btn" type="button" data-expedition="open">出征武将</button><button class="btn" type="button" data-open-practice>双军演武 · 免费试用</button><button class="btn secondary" type="button" data-red-training>赤缨骑 · 回马再袭演练</button><button class="btn secondary" type="button" data-water-training>江东 · 横江火攻演练</button><p class="desc">武将可在军中领兵赚取战功，也能派驻设施加成生产。</p>'+
       (state.owned.length ? '<div class="hero-list">'+g.orderedOfficers().map(index=>{
         const hero=heroes[index];

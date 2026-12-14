@@ -1,8 +1,10 @@
+import {initGridPractice} from './grid-practice';
 import {createPractice,positions,practiceSides,practiceAnalysis,practiceLineup,practiceLimit,practicePresets,practiceReview,trialOfficers} from '../core/systems/practice';
 import './practice.css';
 
 export function initPractice(){
   const battle=globalThis.SanguoBattle, practice=createPractice(battle);
+  const openGrid=initGridPractice();
   let reviewSide='ally';
   const dialog=document.createElement('dialog');
   dialog.className='practice-hall';dialog.setAttribute('aria-labelledby','practice-title');
@@ -15,7 +17,7 @@ export function initPractice(){
   }
   function muster(){
     const d=practice.draft,total=battle.total(d.army),label=practiceSides[practice.side];
-    dialog.innerHTML=heading('双军演武')+'<p>双方各借兵百人，任选三名五级一星武将。可反复对练，无消耗、无奖励。</p>'+
+    dialog.innerHTML=heading('双军演武')+button('grid','用双方阵容进入九宫演武','',Object.values(practice.sides).some(v=>battle.total(v.army)<15))+'<p>双方各借兵百人，任选三名五级一星武将。可反复对练，无消耗、无奖励。</p>'+
       Object.entries(practiceSides).map(([id,name])=>'<p><b>'+name+'</b>　'+practiceLineup(practice.sides[id],battle)+'</p>').join('')+sideTabs('side',practice.side,'编队')+
       '<div class="practice-team">'+d.team.map((key,i)=>{
         const h=trialOfficers.find(h=>h.asset===key);
@@ -51,6 +53,7 @@ export function initPractice(){
     const btn=e.target.closest('[data-drill]');if(!btn)return;
     const op=btn.dataset.drill;
     if(op==='close'){dialog.close();return;}
+    if(op==='grid'){openGrid(practice.sides);return;}
     if(op==='reviewSide'){reviewSide=btn.value;review();return;}
     if(op==='fight'||op==='watch'){
       if(op==='fight')reviewSide='ally';
@@ -68,4 +71,3 @@ export function initPractice(){
     }
   });
 }
-
