@@ -1,5 +1,6 @@
+import {effects,charged,artInfo} from '../core/systems/grid-skills'
 import {Formation as G} from '../core/systems/grid'
-import {troops,shapes,count} from '../core/systems/grid-army'
+import {troops,shapes,count,bonusText} from '../core/systems/grid-army'
 
 export function gridBoard(root,drafts,previous,onResult,edit){
   const $=id=>root.getRootNode().getElementById(id)
@@ -13,7 +14,7 @@ export function gridBoard(root,drafts,previous,onResult,edit){
         <div class="g-half friendly"><div class="g-rows"></div><div class="g-board" id="g-a"></div></div>
         <div id="g-vs">陣</div>
         <div class="g-half hostile"><div class="g-rows"></div><div class="g-board" id="g-b"></div></div>
-        <canvas id="g-fx"></canvas>
+        <canvas id="g-fx"></canvas><div id="g-arts" hidden></div>
       </div>
       <div id="g-tip" aria-live="polite"></div>
     </div>
@@ -24,7 +25,7 @@ export function gridBoard(root,drafts,previous,onResult,edit){
     <dialog id="g-panel"><div class="inside"><div class="dialoghead"><h2></h2><button data-do="close" aria-label="关闭">×</button></div><div id="g-body"></div></div></dialog>`
   for(const r of root.querySelectorAll('.g-rows'))r.innerHTML='<span>前</span><span>中</span><span>后</span>'
   const panel=$('g-panel'),canvas=$('g-fx'),ctx=canvas.getContext('2d')
-  let state,pick,aim,selected,undo,layout,start,trace,compare,frame,elapsed,landed,auto,paused,replay,index,view
+  let special,state,pick,aim,selected,undo,layout,start,trace,compare,frame,elapsed,landed,auto,paused,replay,index,view
   const sprites={},spells={}
   for(const u of G.create(drafts).units){
     const path=u.i<3?'figure-'+u.key:(u.side?'enemy':'ally')+'-'+u.key+'-poses'
@@ -37,7 +38,7 @@ export function gridBoard(root,drafts,previous,onResult,edit){
   }
   function init(slots,which=drafts[0].layout){
     layout=slots?which:drafts[0].slots?-1:which;state=G.create(drafts,slots);pick=G.targets(state,state.units[0],G.bestAim(state,state.units[0])).length?0:G.order(state,0).id;aim=pick===null?0:G.bestAim(state,state.units[pick]);selected=null;undo=null;trace=[];index=0
-    start=null;view=state;frame=null;paused=auto=replay=false;compare=null
+    start=null;view=state;frame=null;paused=auto=replay=false;compare=null;special=false
   }
   init()
   const cell=(side,p)=>$('gc-'+side+'-'+p)
@@ -50,7 +51,14 @@ export function gridBoard(root,drafts,previous,onResult,edit){
   const getEnemy=()=>G.order(state,1)
   function team(i){
     const n=G.total(view,i)
-    return '<strong>'+(i?'敌':'我')+'</strong><div class="stats"><div class="team"><b>'+(view.units[i*7].name+'军')+'</b><em>'+n.toLocaleString('en-US')+'<small> / '+totals[i]+'</small></em></div><div class="bar"><i style="width:'+100*n/totals[i]+'%"></i></div></div>'
+    return '<strong>'+(i?'敌':'我')+'</strong><div class="stats"><div class="team"><b>'+(view.units[i*7].name+'军')+'</b><em>'+n.toLocaleString('en-US')+'<small> / '+totals[i]+'</small></em></div>'+bondLabel(i)+'<div class="bar"><i style="width:'+100*n/totals[i]+'%"></i></div></div>'
+  }
+  function bondLabel(side){
+    const bond=view.bonds[side].find(b=>b.active&&(!b.turns||view.round<=b.turns))
+    return bond?'<small class="team-bond">'+bond.name+' · '+(bond.stat==='guard'?'减伤':bond.stat==='attack'?'攻击':troops[bond.stat])+'+'+bond.percent+'%</small>':''
+  }
+  function badges(u){
+    return Object.keys(u.status).map(k=>'<i class="state-'+k+'">'+effects[k][0]+'</i>').join('')
   }
   function drawBoard(){
     $('g-own').innerHTML=team(0);$('g-foe').innerHTML=team(1)
@@ -70,7 +78,7 @@ export function gridBoard(root,drafts,previous,onResult,edit){
           '<div class="g-rank '+u.key+'">'+[0,1,2].map(i=>'<i style="background-image:url('+sprites[u.id]+');'+(i*3>=Math.ceil(9*u.hp/u.max)?'visibility:hidden':'')+'"></i>').join('')+'</div>':''
         return '<button class="'+classes.join(' ')+'" aria-label="'+label+'" style="--d:'+G.depth(p)+';--l:'+G.lane(p)+'" '+
           'id="gc-'+side+'-'+p+'" data-place="'+p+'" data-side="'+side+'" '+(enabled?'':'disabled')+'>'+
-          (u?'<div class="g-art">'+art+'</div><div class="g-name"><b>'+u.name+'</b><span>'+(u.i<3?troops[u.type][0]+' ':'')+u.hp+'</span><i><em style="width:'+100*u.hp/u.max+'%"></em></i></div>':
+          (u?'<div class="g-art">'+art+'</div><span class="states">'+badges(u)+'</span><div class="g-name"><b>'+u.name+'</b><span>'+(u.i<3?troops[u.type][0]+' ':'')+u.hp+'</span><i><em style="width:'+100*u.hp/u.max+'%"></em></i></div>':
             '<span class="vacant">'+(!side&&selected!==null?'＋':'◇')+'</span>')+
           (area.includes(p)?'<span class="corner">'+(side?'✦':'!')+'</span>':'')+'</button>'
       }).join('')
@@ -91,19 +99,25 @@ export function gridBoard(root,drafts,previous,onResult,edit){
       title=(replay?'回看 · ':'')+(paused?'已暂停':frame.title)
       note='第 '+frame.round+' 回合'
       tip=frame.casts.map(c=>view.units[c.id].name+' · '+c.name).join('　')||frame.title
-      opts=frame.fx.length?'我军损兵 '+damage(frame,0)+'　·　敌军损兵 '+damage(frame,1):'九宫布阵'
+      opts=replay?button('endReplay','返回战报'):frame.fx.length?(landed?'我军损兵 '+damage(frame,0)+'　·　敌军损兵 '+damage(frame,1):'两军交锋'):'九宫布阵'
     }else if(state.over){
       title='战局已定 · '+state.over;note='第 '+state.round+' 回合'
       tip='我军损兵 '+(totals[0]-G.total(state,0))+'　敌军损兵 '+(totals[1]-G.total(state,1))
       opts=button('redo','换阵再战')+button('replay','回看')
     }else{
       const moving=G.at(state,0,selected)
-      title=moving?'换位 · '+moving.name:en?'敌策 · '+en.name+' '+G.skill(en):'敌将暂未出招'
+      title=moving?'换位 · '+moving.name:en?(foe.ultimate?'敌绝技 · ':'敌策 · ')+en.name+' '+(foe.ultimate?en.ultimate:G.skill(en)):'敌将暂未出招'
       note=moving?tips(moving):(u?u.name+' · '+tips(u)+'，命中 '+count+' 队':'本轮由兵团自动出击')
       tip=moving?'再点一个我方格子移动或交换，点原位取消':!count&&u?'未命中，换位或改选目标':
         (!u&&ready.length&&!undo?'移武将至有敌军的一路':undo&&state.round!==1?'本轮已换位':u?.shape===2?'点敌格选目标':state.round===1?'点我军两格换位':'本轮可换位一次')+'　<span>红框避险</span> · <b>金框命中</b>'
       opts=state.round===1?G.layouts.map((o,i)=>'<button data-layout="'+i+'" aria-pressed="'+(i===layout)+'">'+o.name+'</button>').join(''):
         '<span>第 '+state.round+' / 8 回合</span>'
+      if(charged(u)&&!moving){
+        const art=artInfo(u)
+        opts='<button data-do="art" aria-pressed="'+special+'">'+(special?'绝技已选 · 留怒':'启用绝技')+'</button>'
+        tip=special?'<b>'+u.ultimate+' '+art.power+'</b> · '+art.text:'本轮使用常规战法，保留怒气'
+        if(special)$('g-go').textContent='放绝技'
+      }
       if(undo)opts+=button('undo','撤销')
     }
     $('g-tip').innerHTML=tip
@@ -113,7 +127,9 @@ export function gridBoard(root,drafts,previous,onResult,edit){
       const available=ready.some(h=>h.id===v.id)
       const current=frame?frame.casts.some(c=>v.id===c.id):wait&&v.id===pick
       const label=!v.hp?'溃败':!wait?v.name:!available?'休整一轮':v.name+' · '+['一路','一排','四格'][v.shape]
-      return '<button class="choice '+(current?'chosen':'')+'" data-pick="'+v.id+'" aria-pressed="'+current+'" '+(wait&&available?'':'disabled')+'><img src="'+portrait(v)+'" alt=""><b>'+G.skill(v)+'</b><small>'+label+'</small></button>'
+      const showArt=frame?frame.casts.some(c=>c.id===v.id&&c.ultimate):wait&&charged(v)&&available&&(!current||special)
+      const rage=v.level>=5&&v.hp?'<span class="anger" style="--rage:'+v.rage+'%">'+(charged(v)?'满怒':'怒 '+v.rage)+'</span>':''
+      return '<button class="choice '+(showArt?'art-ready ':'')+(current?'chosen':'')+'" data-pick="'+v.id+'" aria-pressed="'+current+'" '+(wait&&available?'':'disabled')+'><img src="'+portrait(v)+'" alt="">'+rage+'<b>'+(showArt?v.ultimate:G.skill(v))+'</b><small>'+label+'</small></button>'
     }).join('')
   }
   const damage=(f,side)=>f.fx.reduce((n,v)=>n+(f.snap.units[v.t].side===side?v.loss:0),0)
@@ -126,12 +142,12 @@ export function gridBoard(root,drafts,previous,onResult,edit){
     selected=null;render()
   }
   function choose(id){
-    pick=id;selected=null
+    pick=id;selected=null;special=charged(state.units[id])
     aim=state.units[id]?.shape===2?G.bestAim(state,state.units[id]):0
   }
   function execute(){
     if(!active())return
-    const o=auto?G.autoOrder(state,state.round===1||!undo):{id:pick,aim}
+    const o=auto?G.autoOrder(state,state.round===1||!undo):{id:pick,aim,ultimate:special}
     const frames=G.play(state,o)
     if(!frames.length)return
     if(!start){
@@ -142,11 +158,22 @@ export function gridBoard(root,drafts,previous,onResult,edit){
     selected=null;trace.push(...frames);advance()
   }
   function advance(){
+    $('g-arts').hidden=true
     frame=trace[index++];elapsed=0;landed=false
     if(frame){
-      if(frame.casts.length)Theatre.cue(frame.title==='战法'?(frame.casts.some(c=>view.units[c.id].shape===2)?'cast-fire':'cast-charge'):'unit')
+      const specials=frame.casts.filter(c=>c.ultimate)
+      if(specials.length){
+        const box=$('g-arts')
+        box.innerHTML=specials.map(c=>{
+          const u=frame.snap.units[c.id],art=artInfo(u)
+          const src=u.spell?'./assets/ultimates/'+u.key+'.webp':portrait(u)
+          return '<div class="burst side-'+u.side+'"><img class="'+(u.spell?'panorama':'')+'" alt="" src="'+src+'"><div><small>'+(u.side?'敌':'我')+' · '+u.name+'　怒 −100</small><strong>'+c.name+'</strong><span>'+art.text+'</span></div></div>'
+        }).join('')
+        box.hidden=false
+        Theatre.cue('cast-'+artInfo(frame.snap.units[specials[0].id]).sound)
+      }else if(frame.casts.length)Theatre.cue(frame.title==='战法'?(frame.casts.some(c=>view.units[c.id].shape===2)?'cast-fire':'cast-charge'):'unit')
       view=index>1?trace[index-2].snap:frame.snap
-      if(!frame.casts.length)view=frame.snap
+      if(!frame.fx.length)view=frame.snap
       render();return
     }
     index=trace.length
@@ -170,9 +197,12 @@ export function gridBoard(root,drafts,previous,onResult,edit){
   function tick(dt){
     if(!frame||paused||panel.open)return
     elapsed+=dt
-    const p=Math.min(1,elapsed/(frame.fx.length?(frame.title==='战法'?1550:1280):570))
+    const intro=frame.casts.some(c=>c.ultimate)?1000:0
+    if(elapsed<intro)return
+    $('g-arts').hidden=true
+    const p=Math.min(1,(elapsed-intro)/(frame.fx.length?(frame.title==='战法'?1550:1280):570))
     if(!landed&&p>=.54){
-      landed=true;view=frame.snap;drawBoard()
+      landed=true;view=frame.snap;render()
       if(frame.fx.length)Theatre.cue(frame.title==='战法'?'critical':'strike')
     }
     if(!Theatre.reduced.matches)for(const cast of frame.casts){
@@ -199,7 +229,7 @@ export function gridBoard(root,drafts,previous,onResult,edit){
       return [r.left-rect.left+r.width*.5,r.top-rect.top+r.height*.44]
     }
     const motion=!Theatre.reduced.matches
-    if(p<.54&&motion){
+    if(p<.54&&motion&&frame.title!=='灼烧'){
       const t=Math.min(1,p/.54)
       for(const f of frame.fx){
         const [x,y]=posOf(f.a),[tx,ty]=posOf(f.t),u=frame.snap.units[f.a]
@@ -232,7 +262,8 @@ export function gridBoard(root,drafts,previous,onResult,edit){
       const t=(p-.54)/.46
       for(const id of new Set(frame.fx.map(f=>f.t))){
         const [x,y]=posOf(id),hits=frame.fx.filter(f=>f.t===id)
-        const label=frame.snap.units[id].hp?hits.find(f=>f.reason)?.reason:'溃败'
+        const reason=hits.find(f=>f.reason)?.reason||''
+        const label=frame.snap.units[id].hp?reason.split('·').reverse().find(t=>t&&!t.includes('%')):'溃败'
         const loss=hits.reduce((a,b)=>a+b.loss,0)
         ctx.save();ctx.translate(x,y-(motion?t*12:0))
         if(motion)for(let j=0;j<14;j++){
@@ -250,7 +281,19 @@ export function gridBoard(root,drafts,previous,onResult,edit){
   function show(which){
     panel.querySelector('h2').textContent=({help:'九宫布阵 · 玩法',result:'演武 · '+state.over,log:'战况记录'})[which]
     let html=''
+    const opening=view.bonds.flatMap((list,i)=>list.filter(b=>b.active).map(b=>(i?'敌':'我')+' · '+b.name+' '+b.text)).join('<br>')
+    const roster=view.units.filter(v=>v.i<3).map(v=>{
+      const status=Object.entries(v.status).map(([key,o])=>effects[key][0]+'至第'+o.until+'轮').join(' ')
+      return '<div class="entry"><b>'+(v.side?'敌':'我')+' · '+v.name+'</b>　'+v.level+'级　'+(v.hp?v.hp+'兵 '+(v.level>=5?'怒 '+v.rage:''):'溃败')+' '+status+
+        '<small>'+v.skill+' · '+tips(v)+(v.level>=3?'　'+v.passive+' · '+bonusText[v.bonus]+'+25%':'')+'</small>'+
+        (v.level>=5?'<small>'+v.ultimate+' · '+artInfo(v).power+' · '+artInfo(v).text+'</small>':'')+'</div>'
+    }).join('')
     if(which==='help')html=`
+      <p><b>1 级战法 · 3 级被动 · 5 级绝技</b><br>每将初始怒气 40，每轮开始（首轮除外）+30，使用普通战法 +20，每轮首次受损 +10。满 100 时选中武将默认放绝技，可点「留怒」保留。</p>
+      <p>${opening||'主副将可激活历史羁绊。'}</p>
+      <details><summary>查看双方武将 · 怒气与状态</summary>${roster}</details>
+      <p>${Object.values(effects).map(([tag,text])=>'<b>'+tag+'</b> '+text).join('<br>')}</p>
+      <p>双方战法同时命中，随后施加状态，净化最后生效。护、奋、疲、破持续到下一轮结束，同类刷新时长。灼烧在轮末结算，不受减伤影响。</p>
       <p><b>先看红框，再摆阵。</b>红框是敌方下一招的范围，金框是你的战法。两边最靠近战场中央的一排是前排。</p>
       <p>先点我军一格，再点空格移动或点另一队交换。开战前不限次数，之后每轮可换一次。也可拖动布阵。</p>
       <p><b>每轮选一将出招</b>，下轮该将休整。仅剩一将时可连续施法。赵云沿自身所在一路贯穿，关羽横扫最近一排，周瑜点选敌格火攻相邻四格。</p>
@@ -267,15 +310,17 @@ export function gridBoard(root,drafts,previous,onResult,edit){
         html+='</details>'
       }
       const saves=trace.flatMap(f=>f.fx).filter(f=>f.t<7&&f.saved)
+      const highlights=trace.flatMap(f=>f.casts.filter(c=>c.ultimate).map(c=>'<button data-watch="'+trace.indexOf(f)+'">第'+f.round+'轮 · '+(c.id<7?'我':'敌')+f.snap.units[c.id].name+' · '+c.name+'　回看</button>'))
+      if(highlights.length)html+='<details><summary>绝技回看 · '+highlights.length+' 次</summary><div class="highlights">'+highlights.join('')+'</div></details>'
       const most=state.units.slice(7).sort((a,b)=>b.kills-a.kills)[0]
       const advice=most.shape===0?'试把矛兵放在这一路前排。':most.shape===1?'试着把前排武将换到工兵身后。':most.shape===2?'分散站位，减少四格战法命中。':most.i===4?'用同路矛兵截骑。':most.i===5?'让工兵掩护残兵。':'用骑兵切入后排，弓兵追击残兵。'
-      html+='<p>'+(saves.length?'矛兵和工兵挡下 '+saves.reduce((n,v)=>n+v.saved,0)+' 点伤害。':'我军未触发有效防护。')+(most.kills?'敌军<b>'+most.name+'</b>击退 '+most.kills+' 人。'+advice:'')+'</p>'
+      html+='<p>'+(saves.length?'防护共挡下 '+saves.reduce((n,v)=>n+v.saved,0)+' 点伤害。':'我军未触发有效防护。')+(most.kills?'敌军<b>'+most.name+'</b>击退 '+most.kills+' 人。'+advice:'')+'</p>'
       html+='<div class="actions">'+button('log','逐步战况')+button('replay','整场回看')+button('edit','换将配兵')+button('redo','换阵再战',true)+'</div>'
     }
     if(which==='log'){
       const log=trace.slice(0,index-(frame&&!landed?1:0)).filter(f=>f.fx.length).reverse()
-      html=log.map(f=>'<div class="entry"><b>第 '+f.round+' 回合 · '+f.title+'</b><small>'+f.casts.map(c=>f.snap.units[c.id].name+' · '+c.name).join('　')+'</small>'+
-        f.fx.map(x=>{const a=f.snap.units[x.a],t=f.snap.units[x.t];return '<small>'+(a.side?'敌':'我')+a.name+' → '+t.name+'（'+pos(t.slot)+'） −'+x.loss+' '+x.reason+(x.saved?' · 挡下 '+x.saved:'')+'</small>'}).join('')+'</div>').join('')||'<p>开战后可查阅实际命中、截击与减伤。</p>'
+      html=(opening?'<p>'+opening+'</p>':'')+(log.map(f=>'<div class="entry"><b>第 '+f.round+' 回合 · '+f.title+'</b><small>'+f.casts.map(c=>(c.id<7?'我':'敌')+f.snap.units[c.id].name+' · '+c.name+(c.rageChange?' 怒'+(c.rageChange>0?'+':'')+c.rageChange:'')+(c.effects.length?' → '+c.effects.join('、'):'')).join('<br>')+'</small>'+
+        f.fx.map(x=>{const a=f.snap.units[x.a],t=f.snap.units[x.t];return '<small>'+(a.side?'敌':'我')+a.name+' → '+t.name+'（'+pos(t.slot)+'） −'+x.loss+' '+x.reason+(x.saved?' · 挡下 '+x.saved:'')+'</small>'}).join('')+'</div>').join('')||'<p>开战后可查阅实际命中、截击与减伤。</p>')
       if(!frame&&state.over)html+='<div class="actions">'+button('result','返回战报')+'</div>'
     }
     $('g-body').innerHTML=html
@@ -289,17 +334,25 @@ export function gridBoard(root,drafts,previous,onResult,edit){
     if(['result','log'].includes(op)){show(op);return}
     if(panel.open)panel.close()
     if(op==='close')return
+    if(op==='endReplay'&&replay){
+      index=trace.length;replay=false;paused=false;frame=null;view=state
+      $('g-arts').hidden=true
+      ctx.clearRect(0,0,canvas.width,canvas.height)
+      render();show('result');return
+    }
     if(op==='edit'){edit();return}
     if(op==='go'){
       if(frame)paused=!paused
       else if(state.over){show('result');return}
       else{Theatre.cue('unit');execute();return}
     }
+    if(op==='art')special=!special
     if(op==='auto'){
       auto=!auto;paused=false
       if(!frame&&auto){execute();return}
     }
     if(op==='redo')init(start.slots,start.layout)
+    if(d.watch!==undefined){index=+d.watch;paused=false;replay=true;advance();return}
     if(op==='replay'){runReplay();return}
     if(op==='undo'&&undo){
       undo.before[0].forEach((p,i)=>state.units[i].slot=p);state.moved=false

@@ -299,3 +299,51 @@ header button,.dialoghead button{padding:0 10px;min-width:44px}
   .g-bottom{padding-inline:6px}
 }
 @media(max-height:660px){main{min-height:608px}}
+
+#editor .skill-list{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+#editor .skill-list select{width:66px}
+#editor .locked{color:#96a498}
+#editor .locked b{color:inherit}
+.bonds{border-left:2px solid var(--gold);margin-top:12px;background:#ac8c3924;color:#ffdb91;padding:7px 9px;font-size:14px}
+.team-bond{color:#ffe7a3;font:600 14px var(--song);display:block;text-align:left}
+.foe .team-bond{text-align:right}
+.states{position:absolute;top:2px;left:2px;display:flex;gap:2px}
+.states i{font:600 14px var(--song);padding:2px 3px;color:#ffefd3;background:#a13721;border:1px solid #ffb98a;border-radius:3px}
+.states .state-guard,.states .state-rally{background:#125f50;border-color:#99efd9}
+.anger{position:absolute;top:2px;right:2px;padding:2px 5px 4px;background:#061c1fe3;line-height:1;color:#ffe2a0;font-size:12px;border-radius:3px;overflow:hidden}
+.anger:after{position:absolute;bottom:0;left:0;width:var(--rage);height:2px;background:#ffb846;content:''}
+.art-ready .anger{background:#8e2f14;color:#fff5a8}
+.choice.art-ready{border-color:#ffb128;box-shadow:inset 0 0 16px #ffac214d}
+#g-arts{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:15;gap:6px;background:#090f11aa;pointer-events:none}
+#g-arts[hidden]{display:none}
+.burst{background:linear-gradient(95deg,#1e554a,#0f2926 80%);border-block:1px solid #efd394;position:relative;overflow:hidden;width:min(49%,520px);display:flex;align-items:center;min-height:136px;isolation:isolate}
+.burst.side-1{background:linear-gradient(95deg,#8e3b22,#361c1b 80%)}
+.burst img{position:absolute;inset:0 auto 0 0;width:53%;height:100%;object-fit:cover;object-position:center 25%;mask-image:linear-gradient(90deg,#000 45%,transparent);z-index:-1}
+.burst div{padding:12px 10px 12px 38%;text-shadow:1px 1px 4px #000}
+.burst strong{display:block;color:#ffde91;font:bold 30px var(--song);margin:5px 0}
+.burst span{display:block;color:#fff3d3;font-size:14px}
+.burst:after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 25%,#ffe9b965,transparent 65%);transform:translateX(100%);animation:sweep .78s ease-out}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.highlights{display:grid;gap:4px}
+#g-body .highlights button{font-size:14px;color:#ffdb97}
+@media(max-width:850px){
+  #g-arts{flex-direction:column}
+  .burst{width:min(100%,440px);min-height:108px}
+  .burst strong{font-size:24px}
+  .burst span{font-size:12px}
+  .team-bond{font-size:11px;white-space:nowrap;letter-spacing:-.03em}
+  .g-field .team-bond{text-align:right}
+  .g-field .foe .team-bond{text-align:left}
+  .g-field .force{gap:3px;width:38%}
+  .states{top:auto;bottom:2px;left:1px;gap:0}
+  .states i{font-size:12px;padding:1px 2px}
+  #g-options button[data-do=art]{font-size:14px}
+  .anger{font-size:11px}
+  #g-tip{line-height:1.3}
+}
+@media(max-width:380px){
+  .g-field .force{width:39%}
+  .team-bond{font-size:10px}
+  .team b{font-size:13px}
+}
+.burst img.panorama{width:72%;height:165%;inset:-15% auto auto -18%;object-position:right 25%;transform:scaleX(-1);mask-image:linear-gradient(to right,transparent 19%,#000 48%)}

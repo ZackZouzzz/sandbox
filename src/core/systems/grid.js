@@ -1,5 +1,6 @@
 import {layouts,muster,bonusText} from './grid-army'
-export const gridVersion='grid-1'
+import {charged,artInfo,teamBonds,bondAt,changeRage,nextTurn,afterArts} from './grid-skills'
+export const gridVersion='grid-2'
 export const Formation = (() => {
   // Index by depth * 3 + lane. Each side's front row faces the opponent.
   const depth=p=>Math.floor(p/3),lane=p=>p%3
@@ -10,9 +11,9 @@ export const Formation = (() => {
   function create(drafts,slots=drafts.map(d=>d.slots??layouts[d.layout].slots)){
     if(drafts.length!==2||slots.length!==2||!slots.every(valid))throw Error('阵位无效')
     const units=drafts.flatMap((d,side)=>muster(d).map((v,i)=>({
-      ...v,side,id:side*7+i,i,hp:v.max,slot:slots[side][i],kills:0
+      ...v,side,id:side*7+i,i,hp:v.max,slot:slots[side][i],kills:0,status:{},rage:v.level>=5?40:0,hitThisTurn:false
     })))
-    return {version:gridVersion,round:1,over:false,moved:false,rest:[null,null],units}
+    return {version:gridVersion,round:1,over:false,moved:false,rest:[null,null],bonds:drafts.map(teamBonds),units}
   }
   function move(s,from,to,side=0){
     const u=at(s,side,from)
@@ -50,11 +51,12 @@ export const Formation = (() => {
     const ready=available(s,side)
     const options=ready.map(u=>{
       const aim=u.shape===2?bestAim(s,u):0
-      return {id:u.id,aim,count:targets(s,u,aim).length}
+      return {id:u.id,aim,ultimate:charged(u),count:targets(s,u,aim).length}
     }).filter(o=>o.count)
     const score=o=>{
       const u=s.units[o.id]
-      return targets(s,u,o.aim).reduce((sum,t)=>sum+Math.min(t.hp,power(u)*bonus(u,t,o.count)),0)
+      const scale=o.ultimate?artInfo(u).ratio:1
+      return targets(s,u,o.aim).reduce((sum,t)=>sum+Math.min(t.hp,power(u)*scale*bonus(u,t,o.count)),o.ultimate?3:0)
     }
     return options.sort((a,b)=>score(b)-score(a))[0]||{id:null,aim:0}
   }
@@ -73,7 +75,7 @@ export const Formation = (() => {
     return rate*(.4*u.max+.6*u.hp)*(u.affinity===u.type?1.15:1)
   }
   function bonus(u,t,size){
-    if(u.i>=3)return 1
+    if(u.i>=3||u.level<3)return 1
     const boosted={back:depth(t.slot)===2,full:t.hp===t.max,crowd:size>=3,leader:t.i<3,
       wall:['spear','engineer'].includes(t.type),horse:t.type==='horse',wounded:t.hp<t.max}
     return boosted[u.bonus]?1.25:1
@@ -82,6 +84,7 @@ export const Formation = (() => {
     const s=structuredClone(original)
     if(s.over||!choice||!(choice.id===null||Number.isInteger(choice.id)))return []
     const own=s.units[choice.id]
+    if(choice.ultimate!==undefined&&(typeof choice.ultimate!=='boolean'||(choice.ultimate&&!charged(own))))return []
     if(choice.id===null?order(s,0).id!==null:!available(s,0).includes(own)||
       !Number.isInteger(choice.aim)||choice.aim<0||choice.aim>8||!targets(s,own,choice.aim).length)return []
     const opponent=order(s,1),orders=[choice,opponent]
@@ -91,23 +94,52 @@ export const Formation = (() => {
     }
     record('列阵')
     s.rest=orders.map(o=>s.units[o.id]?.i??null)
+    function damage(strikes){
+      return strikes.map(({a,t,n,reason,unmitigated})=>{
+        const v=s.units[t],loss=Math.min(v.hp,Math.max(1,Math.round(n)))
+        const saved=Math.min(v.hp,Math.max(1,Math.round(unmitigated)))-loss
+        v.hp-=loss;s.units[a].kills+=loss
+        if(loss&&!v.hitThisTurn){
+          changeRage(v,10)
+          v.hitThisTurn=true
+        }
+        if(!v.hp){v.status={};v.rage=0}
+        return {a,t,loss,reason,saved}
+      }).filter(f=>f.loss)
+    }
     // Both sides acquire targets before a wave lands. No retargeting of overkill.
     function wave(title,commands){
       const strikes=[],casts=[]
-      for(const {id,aim} of commands){
+      for(const {id,aim,ultimate=false} of commands){
         const u=s.units[id]
         if(!u?.hp)continue
         const other=1-u.side,zone=range(s,u,aim)
-        const add=(a,t,n,reason,unmitigated=n)=>strikes.push({a:a.id,t:t.id,n,reason,unmitigated})
+        const add=(a,t,n,note,reduction=1)=>{
+          const tags=note?[note]:[]
+          const attack=bondAt(s,a),defense=bondAt(s,t)
+          if(attack&&attack.stat!=='guard'){n*=1+attack.percent/100;tags.push(attack.name)}
+          if(defense?.stat==='guard'){reduction*=1-defense.percent/100;tags.push(defense.name)}
+          if(a.status.rally){n*=1.25;tags.push('奋战')}
+          if(a.status.weak){n*=.7;tags.push('疲弱')}
+          if(t.status.break){n*=1.3;tags.push('破防')}
+          if(t.status.guard){reduction*=.65;tags.push('护阵')}
+          strikes.push({a:a.id,t:t.id,n:n*reduction,reason:tags.join('·'),unmitigated:n})
+        }
         const victims=targets(s,u,aim)
         if(!victims.length)continue
-        casts.push({id,zone,name:skill(u)})
+        const art=ultimate?artInfo(u):null
+        const rageChange=changeRage(u,ultimate?-100:20)
+        casts.push({id,zone,ultimate,name:ultimate?u.ultimate:skill(u),kind:art?.kind,rageChange,effects:[]})
         for(let t of victims){
           const mult=bonus(u,t,victims.length)
           let n=power(u)*mult,note=''
           const mark=label=>{note+= (note?'·':'')+label}
           if(u.affinity===u.type)mark('适兵+15%')
-          if(mult>1)mark(bonusText[u.bonus]+'+25%')
+          if(mult>1)mark(u.passive+'·'+bonusText[u.bonus]+'+25%')
+          if(art){
+            n*=art.ratio
+            if(art.kind==='execute'&&t.hp*2<=t.max){n*=1.5;mark('斩杀')}
+          }
           let reduction=1
           if(u.i===4){
             const spear=army(s,other).find(v=>v.i===3&&lane(v.slot)===lane(t.slot)&&v.slot<=t.slot)
@@ -121,15 +153,11 @@ export const Formation = (() => {
           if(u.shape===0&&depth(t.slot)>0&&at(s,other,lane(t.slot))?.i===3){reduction*=.5;mark('矛墙')}
           if(front?.i===6){reduction*=.55;mark('工兵掩护')}
           if(u.i===5&&t.hp<=t.max/2){n*=1.4;mark('追射')}
-          add(u,t,n*reduction,note,n)
+          add(u,t,n,note,reduction)
         }
       }
-      const fx=strikes.map(({a,t,n,reason,unmitigated})=>{
-        const v=s.units[t],loss=Math.min(v.hp,Math.max(1,Math.round(n)))
-        const saved=Math.min(v.hp,Math.max(1,Math.round(unmitigated)))-loss
-        v.hp-=loss;s.units[a].kills+=loss
-        return {a,t,loss,reason,saved}
-      }).filter(f=>f.loss)
+      const fx=damage(strikes)
+      afterArts(s,casts)
       if(fx.length)record(title,fx,casts)
     }
     wave('战法',orders)
@@ -137,6 +165,12 @@ export const Formation = (() => {
       if(!total(s,0)||!total(s,1))break
       wave(title,ids.flatMap(i=>[{id:i},{id:i+7}]))
     }
+    const fires=s.units.filter(t=>t.hp&&t.status.burn).map(t=>{
+      const a=t.status.burn.source
+      delete t.status.burn
+      return {a,t:t.id,n:2,unmitigated:2,reason:'灼烧'}
+    })
+    if(fires.length&&total(s,0)&&total(s,1))record('灼烧',damage(fires))
     const a=total(s,0),b=total(s,1)
     if(!a||!b||s.round>=8){
       s.over=a===b?'平局':a>b?'胜利':'败北'
@@ -146,7 +180,7 @@ export const Formation = (() => {
   }
   function next(events){
     const s=structuredClone(events.at(-1).snap)
-    if(!s.over){s.round++;s.moved=false}
+    if(!s.over){s.round++;s.moved=false;nextTurn(s)}
     return s
   }
   return {layouts,create,move,army,at,total,available,depth,lane,range,skill,targets,bestAim,order,autoOrder,play,next}

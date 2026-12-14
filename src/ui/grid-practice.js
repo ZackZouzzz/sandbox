@@ -1,3 +1,4 @@
+import {artInfo,teamBonds} from '../core/systems/grid-skills'
 import {assignGuards,gridDraft,generals,shapes,bonusText,troops,count,remaining,issue,layouts,muster} from '../core/systems/grid-army'
 import {practicePresets,positions} from '../core/systems/practice'
 import {gridBoard} from './grid-board'
@@ -8,7 +9,7 @@ const action=(id,label,on=false)=>'<button data-action="'+id+'" aria-pressed="'+
 const sizes=n=>Array.from({length:n},(_,i)=>[5*i,5*i+' 人'])
 const order=d=>d.slots??layouts[d.layout].slots
 
-// The only input from the campaign is a copy of the saved roster IDs.
+// The only input from the campaign is a copy of saved IDs and levels.
 function editor(panel,teams,drafts,apply,inProgress){
   let side=0,chosen=null
   const working=structuredClone(drafts)
@@ -17,19 +18,24 @@ function editor(panel,teams,drafts,apply,inProgress){
     const d=working[side],left=remaining(d),total=count(d.army),slots=order(d)
     const problems=working.map(issue)
     const units=problems[side]?[]:muster(d)
-    const imports=teams.map((team,i)=>team?[i,'第 '+(i+1)+' 队 · '+team.map(k=>generals[k].name).join(' ')]:null).filter(Boolean)
+    const imports=teams.map((team,i)=>team?[i,'第 '+(i+1)+' 队 · '+team.map(h=>generals[h.key].name).join(' ')]:null).filter(Boolean)
+    const bonds=teamBonds(d)
     body.innerHTML='<div class="switch">'+working.map((v,i)=>action('side-'+i,(i?'敌军':'我军')+' · '+count(v.army)+'人'+(problems[i]?' !':''),side===i)).join('')+'</div>'+
-      (imports.length?'<select id="import" aria-label="套用出征队">'+options([['','套用我的出征队（仅武将）'],...imports],'')+'</select>':'')+
+      (imports.length?'<select id="import" aria-label="套用出征队">'+options([['','套用出征队与实际等级'],...imports],'')+'</select>':'')+
       '<p>双方各借 15 至 100 人，不消耗库存。换将或调总兵力会重分亲卫，余兵独立成队。</p>'+
       '<div class="quick">'+Object.entries(practicePresets).map(([k,v])=>action('army-'+k,v.name)).join('')+action('guards','分亲卫')+'</div>'+
       '<div class="army">'+Object.entries(troops).map(([k,name])=>'<label>'+name+'<select id="army-'+k+'">'+options(sizes(1+(100-total+d.army[k])/5),d.army[k])+'</select><small>独立 '+left[k]+'</small></label>').join('')+'</div>'+
-      '<p>选武将和亲卫 · 适配兵种伤害 +15%，特长命中再 +25%</p>'+
+      '<div class="bonds">'+(bonds.map(b=>b.name+' · '+b.text+(b.active?'':'（缺少对应兵种）')).join('　')||'主将与副将可激活羁绊 · 试试赵云与关羽')+'</div>'+
+      '<p>演武等级决定技能解锁。适配亲卫 +15%，被动触发再 +25%。</p>'+
       d.team.map((key,i)=>{
-        const v=generals[key],g=d.guards[i]
+        const v=generals[key],g=d.guards[i],art=artInfo(v),level=d.levels[i]
         return '<article><img alt="" src="./assets/heroes/'+key+'.jpg"><select aria-label="'+positions[i]+'" id="hero-'+i+'">'+options(Object.values(generals).map(h=>[h.key,h.faction+' · '+h.name]),key)+'</select>'+
           '<select aria-label="'+positions[i]+'亲卫" id="type-'+i+'">'+options(Object.entries(troops),g.type)+'</select>'+
           '<select aria-label="'+positions[i]+'亲卫数量" id="size-'+i+'">'+options(sizes(6).slice(g.size?1:0),g.size)+'</select>'+
-          '<small><b>'+v.skill+'</b> · '+shapes[v.shape]+' · '+bonusText[v.bonus]+' · <em class="'+(v.affinity===g.type?'fit':'')+'">宜'+troops[v.affinity]+'</em></small></article>'
+          '<div class="skill-list"><select aria-label="'+positions[i]+'演武等级" id="level-'+i+'">'+options(Array.from({length:10},(_,n)=>[n+1,n+1+'级']),level)+'</select>'+
+          '<small><b>'+v.skill+'</b> · '+shapes[v.shape]+' · <em class="'+(v.affinity===g.type?'fit':'')+'">宜'+troops[v.affinity]+'</em><br>'+
+          '<span class="'+(level<3?'locked':'')+'">3级 '+v.passive+' · '+bonusText[v.bonus]+'</span></small></div>'+
+          '<small class="'+(level<5?'locked':'')+'">5级 <b>'+v.ultimate+'</b> · '+art.power+' 伤害 · '+art.text+'</small></article>'
       }).join('')+
       '<div class="quick">'+layouts.map((l,i)=>action('layout-'+i,l.name,!d.slots&&d.layout===i)).join('')+'</div>'+
       (!units.length?'':'<p>上方为前排，点两格交换阵位</p><div class="mini">'+Array.from({length:9},(_,p)=>{
@@ -41,10 +47,17 @@ function editor(panel,teams,drafts,apply,inProgress){
   }
   panel.onchange=e=>{
     const el=e.target,[kind,k]=el.id.split('-'),d=working[side],value=el.value
-    if(kind==='import'&&value!=='')d.team=teams[+value].slice()
+    if(kind==='import'&&value!==''){
+      d.team=teams[+value].map(h=>h.key)
+      d.levels=teams[+value].map(h=>h.level)
+    }
+    if(kind==='level')d.levels[k]=+value
     if(kind==='hero'){
       const other=d.team.indexOf(value)
-      if(other>=0)d.team[other]=d.team[k]
+      if(other>=0){
+        d.team[other]=d.team[k]
+        const level=d.levels[k];d.levels[k]=d.levels[other];d.levels[other]=level
+      }
       d.team[k]=value
     }
     if(kind==='army')d.army[k]=+value
@@ -88,7 +101,7 @@ export function initGridPractice(){
   const $=id=>shadow.getElementById(id)
   let drafts=[gridDraft(0),gridDraft(1)],board,previous,speed=1,raf,last
   function edit(){
-    const teams=globalThis.Sanguo.expeditionTeams().map(ids=>ids?.map(id=>globalThis.Sanguo.heroes[id].asset))
+    const teams=globalThis.Sanguo.expeditionTeams().map(ids=>ids?.map(id=>({key:globalThis.Sanguo.heroes[id].asset,level:globalThis.Sanguo.heroRecord(id).level})))
     editor($('editor'),teams,board.drafts(),reset,!board.initial())
   }
   function reset(next){
