@@ -68,7 +68,7 @@ def publish(index, refresh):
     put('x5.json', json.dumps(dict(origin=origin)).encode())
     html = git('show', ':index.html').decode()
     html = re.sub(r'href="(?:\.|https://[\w-]+\.trycloudflare\.com)/downloads/', 'href="' + origin + '/downloads/', html)
-    html = html.replace('下载安卓原生版 0.42.0', '下载安卓原生版 0.42.0（仅本地试玩）')
+    html = re.sub(r'下载安卓原生版 0\.42\.0(?:（仅本地试玩）)*', '下载安卓原生版 0.42.0（仅本地试玩）', html)
     put('index.html', html.encode())
     tree = git('write-tree').decode().strip()
     if parent and git('rev-parse', parent[1] + '^{tree}').decode().strip() == tree:

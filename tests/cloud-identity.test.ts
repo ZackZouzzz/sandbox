@@ -26,6 +26,43 @@ function client(url:string){
   }
   return {post,get cookie(){return cookie},set cookie(v:string){cookie=v}}
 }
+it('Pages 仅允许指定来源，分区登录与原站会话隔离，丢失会话不自动新建',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'sg-pages-')),old=process.env.SANGUO_TRIAL_DIR
+  const {url,stop}=await serve(root)
+  try{
+    const origin='https://zackzouzzz.github.io'
+    const preflight=await fetch(url,{method:'OPTIONS',headers:{origin,'access-control-request-method':'POST'}})
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(origin)
+    expect(preflight.headers.get('access-control-allow-credentials')).toBe('true')
+    const other=await fetch(url,{method:'OPTIONS',headers:{origin:origin+'.example.org'}})
+    expect(other.headers.has('access-control-allow-origin')).toBe(false)
+    const post=(cookie:string,body:object)=>fetch(url,{method:'POST',headers:{origin,cookie,
+      'content-type':'application/json','x-sanguo-trial':'1'},body:JSON.stringify(body)})
+    const original=client(url)
+    const first=await original.post('start')
+    const response=await post(original.cookie,{op:'start'})
+    const issued=response.headers.get('set-cookie')!
+    expect(issued).toMatch(/^__Host-sanguo_pages=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=None; Partitioned;/)
+    const second=await response.json()
+    expect(second.identity.id).not.toBe(first.data.identity.id)
+    const cookie=issued.split(';')[0]
+    expect((await (await post(cookie,{op:'start',resume:true})).json()).identity.id).toBe(second.identity.id)
+    expect((await post('',{op:'start',resume:true})).status).toBe(401)
+    const key=randomBytes(16).toString('hex')
+    await original.post('roleBind',{key,role:first.data.identity.id,revision:first.data.revision})
+    const login=await post(cookie,{op:'roleLogin',key})
+    expect((await login.json()).identity.id).toBe(first.data.identity.id)
+    const logout=await post(login.headers.get('set-cookie')!.split(';')[0],{op:'roleLogout',role:first.data.identity.id})
+    expect(logout.headers.get('set-cookie')).toContain('Max-Age=0')
+    expect((await original.post('sync')).status).toBe(200)
+  }finally{
+    await stop()
+    if(old===undefined)delete process.env.SANGUO_TRIAL_DIR
+    else process.env.SANGUO_TRIAL_DIR=old
+    rmSync(root,{recursive:true,force:true})
+  }
+})
 it('原试玩身份、两端并发、换码撤销其他设备和全服隔离恢复',async()=>{
   const root=mkdtempSync(join(tmpdir(),'sg-role-test-')),live=join(root,'live'),old=process.env.SANGUO_TRIAL_DIR
   const servers=[]
