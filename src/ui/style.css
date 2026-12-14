@@ -74,7 +74,32 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 #resume-summary p { margin: 0 0 .4rem; }
 .east-weekly .practice-unit input { width: 5rem; padding: .45rem; }
 .east-weekly select { min-width: 0; }
+.river-order { background:linear-gradient(100deg,#17423c,#192c29); border:1px solid #927244; padding:.75rem; line-height:1.65; margin:.6rem 0; border-radius:6px; }
+.river-order b,.east-weekly [data-weekly=grid] { color:#ffe3a4; }
+.east-weekly [data-weekly=grid],.east-weekly [data-weekly=resume] { background:#743522; border-color:#c48d50; }
+.east-weekly button,.east-weekly select { min-height:44px; }
 .officer-growth progress { width: 100%; height: .45rem; accent-color: #bd9a52; }
 .officer-growth h2 { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .35rem; }
 .officer-growth h2 span { font-size: .78rem; color: var(--gold); }
 #android-update { display: block; text-align: center; padding: .55rem; color: var(--gold); }
+
+.east-weekly { padding:12px; font-size:15px; }
+.river-title { margin:-12px -12px 10px; padding:12px; background:linear-gradient(90deg,#112621 0%,#162b27cc 42%,#14232025),var(--river) center 34%/cover; border-bottom:1px solid #96774b; }
+.river-title h2 { margin:0; font-family:var(--song,serif); }
+.river-title small,.river-brief b,.river-formation strong { color:#f3d79e; }
+.river-stages { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+.river-stages button { padding:3px; }
+.river-stages [aria-pressed=true] { border-color:#c79a59; color:#ffe6b7; background:#533b28; box-shadow:inset 0 -2px #d09953; }
+.east-weekly .river-brief,.east-weekly .river-order { font-size:14px; line-height:1.45; margin:8px 0; }
+.river-check,.river-formation { display:flex; align-items:center; gap:6px; justify-content:space-between; }
+.river-check { border-bottom:1px solid #b597605e; padding-bottom:6px; margin-bottom:6px; }
+.river-order [data-weekly=preset] { margin:0; padding:4px 6px; flex:none; }
+.river-formation { font-size:14px; padding:8px 0 2px; }
+.river-formation label { display:flex; align-items:center; white-space:nowrap; gap:4px; }
+.river-formation select { width:auto; }
+.east-weekly .practice-team select { padding:3px; font-size:14px; }
+.river-units { display:grid;grid-template-columns:1fr 1fr; gap:0 10px; }
+.river-units .practice-unit { padding:3px 0; }
+.river-units .practice-unit input { box-sizing:border-box; font:inherit; min-height:44px; background:#11211f; border:1px solid #697865; color:#fff0c9; text-align:center; border-radius:4px; }
+.river-launch button { flex:auto; padding:6px; }
+.river-rewards summary { line-height:44px; cursor:pointer; color:#dbcaab; }

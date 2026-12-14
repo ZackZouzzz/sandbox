@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {createServer} from 'node:http'
 import {openGame} from '../src/core/server-game'
+import {weeklyStart} from '../src/core/systems/east-weekly'
 import {campaignState,campaignTrace} from '../src/core/systems/grid-campaign'
 import {fieldArmy,fieldRound} from '../src/core/systems/grid-field'
 import {Formation as G} from '../src/core/systems/grid'
@@ -136,7 +137,7 @@ it('本地启动云端 API，跨请求恢复回合，重试不会重复发奖',a
   try{
     await send('start')
     const file=join(dir,readdirSync(dir).find(k=>k.endsWith('.json'))!)
-    const record=JSON.parse(readFileSync(file,'utf8'));seed(record.state);writeFileSync(file,JSON.stringify(record))
+    const record=JSON.parse(readFileSync(file,'utf8'));seed(record.state);record.state.campaign.hefei=true;writeFileSync(file,JSON.stringify(record))
     const m=(await send('marchGrid',['chiying','wedge',army,team,null])).mission
     const cmd=command(m),id=randomUUID()
     expect((await send('issueGrid',[cmd])).mission.rounds).toHaveLength(0)
@@ -151,6 +152,22 @@ it('本地启动云端 API，跨请求恢复回合，重试不会重复发奖',a
     expect(final.reports).toHaveLength(1)
     expect(final.reports[0].awards).toHaveLength(3)
     expect((await send('sync')).wallet).toEqual(final.wallet)
+    const stage='weekly-fire'
+    const started=await send('weeklyGrid',[weeklyStart(time),stage,'wedge',{spear:14,horse:12,engineer:6,bow:16},team])
+    const weekly=started.eastWeekly.battle
+    const turnId=randomUUID(),turn=command(weekly)
+    await send('weeklyOrder',[turn],turnId)
+    await send('weeklyOrder',[turn],turnId)
+    const live=(await send('start')).eastWeekly.battle
+    expect(live.rounds).toHaveLength(1)
+    const endId=randomUUID()
+    await send('weeklyOrder',[finish(live)],endId)
+    const scored=await send('weeklyOrder',[finish(live)],endId)
+    expect(scored.eastWeekly.stages[stage].attempts).toBe(1)
+    expect(scored.eastWeekly.stages[stage].last.grid.frames.length).toBeGreaterThan(1)
+    expect(scored.wallet.elite).toBe(final.wallet.elite+1)
+    expect(scored.wallet.troops).toBe(final.wallet.troops)
+    expect(scored.reports).toEqual(final.reports)
   }finally{
     clock.mockRestore()
     await new Promise<void>(resolve=>server.close(()=>resolve()))

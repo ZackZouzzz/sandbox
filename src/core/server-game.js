@@ -12,7 +12,7 @@ export function command(game,op,args,random,now=Date.now()){
     case 'issueGrid':return game.issueGrid(args[0],now);
     case 'resolveNews':return game.resolveNews(...args,now);
     case 'guideAct':return game.guideAct(args[0],now,random);
-    case 'weeklyFight':return game.weeklyFight(...args,now);
+    case 'weeklyFight':case 'weeklyGrid':case 'weeklyOrder':return game[op](...args,now);
     case 'draw':return game.draw(args[0],args[1],random);
     case 'exchange':return game.exchange(...args);
     case 'savePreparation':case 'adjustPreparation':case 'saveExpeditionTeam':case 'choosePreparationTeam':return game[op](...args);

@@ -36,7 +36,9 @@ test('两个独立云端角色从地图凭码会师，核对双方合报与入�
   }
   try{
     const [a,b]=await Promise.all([prepare(contexts[0],['spear']),prepare(contexts[1],['horse','bow'])])
-    for(const id of ['west-raider','west-brigand','west-rebel']){
+    const grid=info.project.name==='mobile'
+    if(grid)for(const p of [a,b])await p.locator('.wild-mode').selectOption('grid')
+    for(const id of grid?['west-rebel','west-brigand','west-raider']:['west-raider','west-brigand','west-rebel']){
       await a.locator('[data-node='+id+']').click()
       if(await a.locator('[data-do=invite]').isEnabled())break
     }
@@ -60,6 +62,15 @@ test('两个独立云端角色从地图凭码会师，核对双方合报与入�
       await expect(section).toContainText('我军');await expect(section).toContainText('友军')
       await p.screenshot({path:info.outputPath('joint-'+i+'.png')})
       const s=await account(p),report=s.reports[0],j=report.joint,row=j.rows.find((x:any)=>x.no===j.self)
+      expect(!!report.grid).toBe(grid)
+      if(grid){
+        const board=p.locator('dialog[aria-label="九宫出征"]')
+        await expect(board).toContainText('已归营')
+        await board.locator('#g-body [data-do=replay]').click()
+        await expect(board.locator('#g-round')).toContainText('1')
+        await board.locator('[data-do=endReplay]').click()
+        await expect(section).toContainText('友军')
+      }
       expect(row.damage).toBe(report.opponent.troops-report.enemy)
       expect(row.loss).toBe(initial[i].wallet.troops-s.wallet.troops)
       expect(row.reward.wood||0).toBe(s.wallet.wood-initial[i].wallet.wood)

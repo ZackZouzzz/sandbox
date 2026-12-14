@@ -1,3 +1,7 @@
+import {campaignGrid,resolveGrid} from './grid-campaign'
+import {riverPlans} from './weekly-orders'
+export {weeklyTactic} from './weekly-orders'
+
 const stages=[
   {id:'weekly-fire',name:'火船迫岸',enemy:'横江火船队',formation:'crane',defenders:{spear:8,horse:4,engineer:14,bow:10},
     hint:'第二回合火船撞阵。出发时带足 16 弓兵可截火，锋矢阵可克守军雁行阵。'},
@@ -25,17 +29,6 @@ export function weeklyState(state,now){
   });
   return {...run,ends:start+7*dayMs,available,entries,cleared:entries.filter(s=>s.record?.won).length};
 }
-export function weeklyTactic(id,turn,opening,live,formation){
-  let met,crew,label,percent;
-  if(id==='weekly-fire'&&turn===2){
-    met=opening.bow>=16;crew='出发弓兵 '+opening.bow+' / 16';label='火船撞阵';percent=55;
-  }else if(id==='weekly-cables'&&turn===2){
-    met=live.engineer>=8&&live.spear>=8;crew='存活工兵 '+live.engineer+' / 8 · 长矛兵 '+live.spear+' / 8';label='铁索封江';percent=65;
-  }else if(id==='weekly-landing'&&turn<=2){
-    met=formation==='square'&&live.spear>=12;crew=(formation==='square'?'方圆阵已列阵':'需方圆阵')+' · 存活长矛兵 '+live.spear+' / 12';label='突骑反扑';percent=50;
-  }else return null;
-  return {met,crew,label,side:'enemy',percent:met?0:percent,weekly:true,fullPercent:percent};
-}
 const loss=r=>r.count-r.player;
 function dice(seed){
   return ()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
@@ -47,7 +40,7 @@ function fight(b,stage,start,army,formation,officers){
   const report=b.create(weeklyTroops,formation,stage.id,start,dice(seed),0,army,officers,null,target);
   return {...report,practice:{...target,kind:'江东周战役'},weekly:stage.id};
 }
-function advice(g,b,stage,start,report){
+function* advice(g,b,stage,start,report,simulate){
   const {army,formation,team}=report;
   const options={武将:[],兵种:[],阵型:[]};
   for(const id of g.state.owned){
@@ -68,10 +61,11 @@ function advice(g,b,stage,start,report){
   }
   for(const form of Object.keys(b.formations))if(form!==formation)options.阵型.push({army,formation:form,team,label:'改用'+b.formations[form].name});
   const rank={loss:0,draw:1,win:2};
-  return Object.entries(options).map(([kind,candidates])=>{
+  for(const [kind,candidates] of Object.entries(options)){
     let best=null;
     for(const option of candidates){
-      const trial=fight(b,stage,start,option.army,option.formation,option.team);
+      const trial=simulate?simulate(option):fight(b,stage,start,option.army,option.formation,option.team);
+      if(simulate)yield null;
       const saved=loss(report)-loss(trial);
       if(saved>0&&rank[trial.outcome]>=rank[report.outcome]&&(!best||saved>best.saved)){
         const change=trial.rounds.find(r=>r.water?.met&&!report.rounds[trial.rounds.indexOf(r)]?.water?.met);
@@ -80,16 +74,27 @@ function advice(g,b,stage,start,report){
           evidence:change?'成功反制「'+change.water.label+'」':cast?'实战施放「'+cast.name+'」':null};
       }
     }
-    return best||{kind,label:candidates.length?'本次试算未找到更低战损':'当前没有可替换选项'};
-  });
+    yield best||{kind,label:candidates.length?'本次试算未找到更低战损':'当前没有可替换选项'};
+  }
 }
-export function runWeekly(g,b,id,formation,army,team,now){
+export function runWeekly(g,b,id,formation,army,team,now,grid=false){
   const week=weeklyState(g.state,now),stage=week.entries.find(s=>s.id===id);
-  if(!stage?.open||!Object.hasOwn(b.formations,formation)||!Array.isArray(team)||team.length<1||team.length>3||
+  if(week.battle||!stage?.open||!Object.hasOwn(b.formations,formation)||!Array.isArray(team)||team.length<(grid?3:1)||team.length>3||
     new Set(team).size!==team.length||team.some(h=>!g.state.owned.includes(h))||g.commandLimit(team)<weeklyTroops||
-    !army||!b.unitIds.every(k=>Number.isInteger(army[k])&&army[k]>=0)||b.total(army)!==weeklyTroops)return null;
+    !army||Object.keys(army).length!==b.unitIds.length||!b.unitIds.every(k=>Number.isInteger(army[k])&&army[k]>=0)||b.total(army)!==weeklyTroops)return null;
+  if(grid){
+    const battle=beginGrid(b,stage,army,formation,team.map(g.commandProfile),now);
+    battle.battleEnd=week.ends;
+    battle.end=week.ends;
+    g.state.eastWeekly={start:week.start,stages:week.stages,battle};
+    return {battle};
+  }
   const report=fight(b,stage,week.start,army,formation,team.map(g.commandProfile));
-  report.advice=advice(g,b,stage,week.start,report);
+  report.advice=Array.from(advice(g,b,stage,week.start,report));
+  return archive(g,week,stage,report);
+}
+function archive(g,week,stage,report){
+  const id=stage.id;
   const old=stage.record,firstWin=report.outcome==='win'&&!old?.won;
   const reward=firstWin?{elite:week.cleared===2?3:1,wood:60}:{};
   report.weeklyReward=reward;
@@ -97,6 +102,36 @@ export function runWeekly(g,b,id,formation,army,team,now){
     best:report.outcome==='win'?Math.min(old?.best??weeklyTroops,loss(report)):old?.best??null};
   g.state.eastWeekly={start:week.start,stages:{...week.stages,[id]:record}};
   return {report,reward};
+}
+function beginGrid(b,stage,army,formation,team,now){
+  const {id,name,enemy,formation:form,defenders,hint}=stage,plan=riverPlans[id];
+  const target={id,name,enemy,formation:form,region:'east',weekly:id,defenders,march:0,loot:{},enemyBonus:plan.power/100,scouting:hint+plan.hint+'守军基础增伤 '+plan.power+'%。'};
+  const battle=campaignGrid(b,id,target,formation,army,team,now,0,null);
+  battle.weekly=id;
+  battle.practice=target;
+  const guards=battle.grid.opening.units.slice(7,10);
+  for(const u of guards){u.shape=plan.shape;u.skill=plan.skill;}
+  // All three cavalry leaders cover different lanes, leaving one lane exposed during rest.
+  if(plan.shape===0)guards[2].slot=5;
+  return battle;
+}
+export function orderWeekly(g,cmd,now){
+  const week=weeklyState(g.state,now),m=week.battle;
+  if(!m||!resolveGrid(m,cmd,now))return null;
+  if(!m.outcome)return {battle:m};
+  m.end=now;
+  return archive(g,week,week.entries.find(s=>s.id===m.weekly),m);
+}
+// Compare like-for-like automatic orders locally. No prediction is accepted as a result by the server.
+export function* gridAdvice(g,b,stage,last){
+  function simulate({army,formation,team}){
+    const r=beginGrid(b,stage,army,formation,team,last.start);
+    resolveGrid(r,{start:r.start,round:1,finish:true},r.start);
+    return r;
+  }
+  const baseline=simulate({...last,team:last.team.map(h=>g.commandProfile(h.index))});
+  yield {baseline:loss(baseline)};
+  yield* advice(g,b,stage,0,baseline,simulate);
 }
 export function weeklyDraft(g,b,record){
   if(record)return {formation:record.last.formation,army:{...record.last.army},team:record.last.team.map(h=>h.index)};
@@ -108,11 +143,10 @@ export function weeklySummary(b,r){
 }
 export function weeklyEvidence(report){
   const counters=report.rounds.flatMap((r,i)=>r.water?.weekly?['第 '+(i+1)+' 回合 · '+r.water.label+' · '+r.water.crew+' · '+
-    (r.water.met?'已反制 · 同一掷骰少损 '+r.water.prevented+' 人':'未反制 · 本击损兵 '+r.playersLost+' 人')]:[]);
+    (report.grid?(r.water.met?'已反制':'敌军增伤 '+r.water.percent+'%')+' · 本轮损兵 '+r.playersLost+' 人':r.water.met?'已反制 · 同一掷骰少损 '+r.water.prevented+' 人':'未反制 · 本击损兵 '+r.playersLost+' 人')]:[]);
   return counters.length?counters:['交锋提前结束，守军未发动军令。'];
 }
 export function weeklyDelta(record){
   const n=loss(record.first)-loss(record.last);
   return n>0?'B 比 A 少损 '+n+' 人':n<0?'B 比 A 多损 '+(-n)+' 人':'A、B 总战损相同';
 }
-

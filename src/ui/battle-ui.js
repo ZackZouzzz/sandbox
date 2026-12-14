@@ -416,7 +416,7 @@ export function initBattleView() {
   function reportList() {
     return '<div class="section"><h2 class="section-title">战报回放</h2>'+
       (state.reports.length?'<div class="battle-reports">'+state.reports.map((report,index)=>
-        '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.grid?'九宫 · ':report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
+        '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.grid?'九宫 · ':'')+(report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
         formations[report.formation].name+' · '+report.rounds.length+' 回合 · 归营 '+report.player+' 人</small></span><span>回放</span></button>'
       ).join('')+'</div>':'<p class="hint">第一次出征结束后可回看战斗。</p>')+'</div>';
   }

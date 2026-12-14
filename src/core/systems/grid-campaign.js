@@ -15,7 +15,8 @@ function detach(army,team){
   const leaders=[0,1,2].map(i=>{
     const hero=team[i],profile=generals[hero?.asset]
     const type=profile&&pool[profile.affinity]>=size?profile.affinity:Object.keys(troops).sort((a,b)=>pool[b]-pool[a])[0]
-    const max=Math.min(size,pool[type],count(pool)-(2-i))
+    // A shared camp can have only one or two defenders left after another party hits it.
+    const max=Math.min(size,pool[type],Math.max(1,count(pool)-(2-i)))
     pool[type]-=max
     if(hero){
       const baseline=officers[hero.index].skills[0].amount

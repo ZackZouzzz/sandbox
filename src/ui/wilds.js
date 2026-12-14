@@ -21,6 +21,8 @@ export function initWilds(game,{transact,refreshGame,camp,report,teams}){
     <p class="wild-news" role="status"></p><div class="wild-list" aria-label="可见怪点"></div><div class="wild-rumor"></div></div>
     <section class="wild-order"><small class="wild-badge"></small><h3 class="wild-name">军情</h3><p class="wild-guard"></p><p class="wild-loot"></p>
     <fieldset><legend>出征编队</legend><div class="wild-units"></div><label>阵型 <select class="wild-form"></select></label><div class="wild-team"><label>出征队伍 <select class="wild-squad"></select></label><button type="button" data-do="teams">管理队伍</button></div>
+    <label>野战方式 <select class="wild-mode"><option value="classic">经典自动</option><option value="grid">九宫 · 自动指挥</option></select></label>
+    <p class="wild-grid-tip" hidden>我军按所选阵型站位，抵达后自动轮换三将、满怒放绝技。单人讨伐、协攻与约战生效，截击玩家仍走经典战斗。归营后可在战果与兑换中回看。</p>
     <label>行动 <select class="wild-intent"><option value="attack">讨伐 · 抢先接战</option><option value="assist">协攻精锐</option><option value="intercept">截击争夺部队</option></select></label><select class="wild-other" aria-label="要截击的部队" hidden></select></fieldset>
     <section class="wild-rally" aria-label="双军约战"><h3>双军约战</h3>
     <label>好友约战码 <input class="rally-code" inputmode="numeric" maxlength="6" placeholder="6 位数字"></label> <button data-do="locate">查找约战</button>
@@ -38,6 +40,7 @@ export function initWilds(game,{transact,refreshGame,camp,report,teams}){
   }
   options(q('.wild-form'),Object.entries(b.formations).map(([id,v])=>[id,v.name]));
   const squad=q('.wild-squad');
+  const mode=()=>q('.wild-mode').value==='grid'?['grid']:[];
   const selectedTeam=()=>squad.value===''?[]:game.expeditionTeams()[Number(squad.value)]||[];
   function refreshTeams(){
     const teams=game.expeditionTeams(),prior=squad.value;
@@ -88,6 +91,7 @@ export function initWilds(game,{transact,refreshGame,camp,report,teams}){
     if(rivals.some(m=>m.id===prior))other.value=prior;
     other.hidden=intent.value!=='intercept';
     refreshTeams();
+    q('.wild-grid-tip').hidden=!mode().length;
     const a=army(),size=b.total(a),p=n?.preview,ids=selectedTeam();
     const hint=h.active?'我军在外，归营后可再次出征':game.state.mission?'现有出征尚未归营':!n?'等待斥候回报':n.status==='cooldown'?'等待守军刷新':size<6?'至少编入 6 名士兵':size>game.commandLimit(ids.map(Number))?'超过统兵上限':b.unitIds.some(k=>a[k]>game.state.units[k])?'超过可用兵数':ids.length!==3?'请先选择三人出征队伍':p.cost>game.state.wallet.food?'行粮不足':intent.value==='intercept'&&!other.value?'当前没有可截击的部队':intent.value==='attack'&&n.owner?'已被锁定，精锐可协攻或截击':'';
     const r=world.rally,waiting=r?.waiting,own=r?.member,matching=r?.node===selected;
@@ -163,9 +167,9 @@ export function initWilds(game,{transact,refreshGame,camp,report,teams}){
     }
     if((action==='invite'||action==='join')&&chosen()&&!el.disabled){
       const party=[selected,chosen().generation,army(),q('.wild-form').value,selectedTeam()];
-      return void (action==='invite'?command('wildInvite',...party):command('wildJoin',...party,world.rally.code));
+      return void (action==='invite'?command('wildInvite',...party,...mode()):command('wildJoin',...party,world.rally.code,...mode()));
     }
-    if(action==='launch'&&chosen()&&!el.disabled)void command('wildDispatch',selected,chosen().generation,army(),q('.wild-form').value,selectedTeam(),q('.wild-intent').value,opponent());
+    if(action==='launch'&&chosen()&&!el.disabled)void command('wildDispatch',selected,chosen().generation,army(),q('.wild-form').value,selectedTeam(),q('.wild-intent').value,opponent(),...mode());
     if(action==='camp'){dialog.close();camp();}
     if(action==='iron'||action==='tokens')void command('wildTrade',action);
     if(action==='report'){const i=game.state.reports.findIndex(r=>r.wild);if(i>=0){dialog.close();report(i);}}

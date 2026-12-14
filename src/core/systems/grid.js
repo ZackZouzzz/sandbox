@@ -1,3 +1,4 @@
+import {riverOrder,riverPlans} from './weekly-orders'
 import {fieldRound,fieldHit} from './grid-field'
 import {layouts,muster,bonusText} from './grid-army'
 import {charged,artInfo,teamBonds,bondAt,changeRage,nextTurn,afterArts} from './grid-skills'
@@ -53,6 +54,8 @@ export const Formation = (() => {
   const bestAim=(s,u)=>[0,1,3,4].sort((a,b)=>targets(s,u,b).length-targets(s,u,a).length)[0]
   function order(s,side){
     const ready=available(s,side)
+    const plan=side&&riverPlans[s.field?.site.weekly]
+    if(plan)return riverOrder(plan,ready,(u,aim)=>targets(s,u,aim))
     const options=ready.map(u=>{
       const aim=u.shape===2?bestAim(s,u):0
       return {id:u.id,aim,ultimate:charged(u),count:targets(s,u,aim).length}

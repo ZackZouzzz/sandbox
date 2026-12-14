@@ -413,7 +413,7 @@ export function initInterface() {
     });
   }
   const refreshRoles=installRoleControls(g,transact);
-  const openEastWeekly=installEastWeekly(g,combat,transact,()=>update(Date.now()));
+  const openEastWeekly=installEastWeekly(g,combat,transact,()=>update(Date.now()),campaignView);
   onOtherTabSave(()=>{if(g.restore())update(Date.now());});
   document.addEventListener('click',event=>{
     const el=event.target.closest('button');

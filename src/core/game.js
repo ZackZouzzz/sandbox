@@ -1,6 +1,6 @@
 import {campaignGrid,resolveGrid} from './systems/grid-campaign';
 import {acceptsGrid} from './systems/grid-field';
-import {runWeekly,weeklyState} from './systems/east-weekly';
+import {runWeekly,weeklyState,orderWeekly} from './systems/east-weekly';
 import {crossingBrief,crossingRoutes,crossingTarget,crossingFreight} from './systems/jiangdong-crossing';
 import {selectPreparationTeam,plannedArmy,availableArmy,preparationStatus} from './systems/preparation';
 import {roadDay,roadReceipt,roadResult,districts,lastOrder} from './systems/grain-road';
@@ -400,9 +400,19 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
     return complete(event.name+' · '+choice.name+' · '+choice.description);
   }
   function eastWeek(now=clockNow()){return weeklyState(state,now);}
-  function weeklyFight(week,id,formation,army,team,now=clockNow()){
+  function weeklyFight(week,id,formation,army,team,now=clockNow(),grid=false){
     if(eastWeek(now).start!==week)return '本周战役已轮换，请重新选择关卡';
-    const round=runWeekly(game,combat,id,formation,army,team,now);
+    return applyWeekly(runWeekly(game,combat,id,formation,army,team,now,grid));
+  }
+  function weeklyGrid(week,id,formation,army,team,now=clockNow()){
+    return weeklyFight(week,id,formation,army,team,now,true);
+  }
+  function weeklyOrder(cmd,now=clockNow()){
+    const result=orderWeekly(game,cmd,now);
+    return result?applyWeekly(result):'军令过期，请核对本周战役进度';
+  }
+  function applyWeekly(round){
+    if(round?.battle){persist();return '九宫 · '+round.battle.practice.name+' · 第 '+(round.battle.rounds.length+1)+' 回合';}
     if(!round)return '请核对关卡、统兵上限与 48 人编制';
     const reward=Object.entries(round.reward);
     for(const [type,amount] of reward)state.wallet[type]+=amount;
@@ -714,7 +724,7 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
       ' · '+(mission.player?'归营 '+mission.player+' 人':'队伍已全军覆没')+conquest+
       (mission.commander?' · '+mission.commander.name+'战功 +'+mission.xp:'')+' · 战报已存档');
   }
-  const game = {marchGrid,issueGrid,orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
+  const game = {marchGrid,issueGrid,weeklyGrid,weeklyOrder,orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
   if(publish)globalThis.Sanguo=game;
   return game;
 }

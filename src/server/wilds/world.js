@@ -1,3 +1,4 @@
+import {campaignGrid,resolveGrid} from '../../core/systems/grid-campaign';
 import {reserve,canAssemble,findInvitation,releaseInvitation,launchPair,rallyView,fightPair} from './rally';
 import {alliance} from '../../core/systems/formation';
 import {newWorld,spawn,retire,event,visible,zones,kinds,distance,minute} from './spawn';
@@ -17,7 +18,13 @@ function retreat(w,m,at,text,reward={},from=m.to){
   Object.assign(m,{phase:'return',path:[from,zones.west.home],from,to:zones.west.home,start:at,arrive:at+3500,due:at+3500,text,reward});
 }
 function report(m,target,at,random){
-  const battle=combat().create(count(m.army),m.formation,'bandits',at,random,m.bonus,{...m.army},m.team,null,target);
+  // Shared fronts resolve at a single server timestamp. Only fight the remaining garrison.
+  // Interceptions still use the symmetric duel resolver and its mirrored reports.
+  let battle;
+  if(m.grid&&!target.opposition){
+    battle=campaignGrid(combat(),'bandits',target,m.formation,m.army,m.team,at,m.bonus,null);
+    if(!resolveGrid(battle,{start:at,round:1,finish:true},at))throw Error('野战军令未完成');
+  }else battle=combat().create(count(m.army),m.formation,'bandits',at,random,m.bonus,{...m.army},m.team,null,target);
   battle.wild={name:target.name,kind:target.kind||'野外遭遇',terrain:target.terrain};
   m.army={...battle.playerUnits};
   return battle;
@@ -170,7 +177,10 @@ export function worldCommand(w,who,game,op,args,now,random=Math.random){
     releaseInvitation(w,host,'已撤回约战，退还行粮');deliver(w,who,game);return '已撤回约战';
   }
   const rally=op==='wildInvite'||op==='wildJoin';
-  const [id,generation,army,form,ids,intent,opponent]=args,n=byId(w,id);
+  const [id,generation,army,form,ids]=args,n=byId(w,id);
+  const grid=args[op==='wildInvite'?5:op==='wildJoin'?6:7]==='grid';
+  const intent=op==='wildInvite'?undefined:args[5],opponent=rally?undefined:args[6];
+  if(grid&&ids?.length!==3)return '九宫野战需要三名武将';
   const host=op==='wildJoin'&&findInvitation(w,intent);
   if(op==='wildJoin'&&(!host||host.id!==h.invitation||host.node!==id||host.generation!==generation||host.who===who))return '约战已变，请重新核对约战码';
   if(!n||n.generation!==generation||n.status==='cooldown'||!sight(h,n,now,w,who))return '军情已变，请重新侦察';
@@ -187,7 +197,7 @@ export function worldCommand(w,who,game,op,args,now,random=Math.random){
   if(s.wallet.food<r.cost)return '行粮不足';
   if(host&&n.deadline&&n.deadline<=now+Math.max(r.travel,host.fullTravel)+4000)return '首领即将撤离，来不及合击';
   const no=++w.serial,key='m'+no,full=plan(n,army,now);
-  w.marches[key]={id:key,no,who,node:id,generation,phase:'march',intent,opponent,army:{...army},initial:{...army},initialCount:count(army),
+  w.marches[key]={id:key,no,who,grid,node:id,generation,phase:'march',intent,opponent,army:{...army},initial:{...army},initialCount:count(army),
     team:ids.map(game.commandProfile),town:s.levels.town,formation:form,bonus:Object.keys(s.campaign).length*.05,reports:[],
     ...r,start:now,arrive:now+r.travel,due:now+r.travel,fullTravel:full.travel,fullLength:lengthOf(full.path)};
   s.wallet.food-=r.cost;h.active=key;

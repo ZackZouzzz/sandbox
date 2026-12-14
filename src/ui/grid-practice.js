@@ -136,11 +136,12 @@ export function initGridPractice(campaign=false){
   $('edit').onclick=edit
   $('help').onclick=()=>board.show('help')
   $('speed').onclick=()=>{speed=speed%3+1;$('speed').textContent=speed+'×'}
-  let refresh
+  let refresh,afterClose
   modal.onclose=()=>{
     if(modal.open)return
     cancelAnimationFrame(raf);clearInterval(refresh);raf=null
     modal.remove()
+    afterClose?.();afterClose=null
   }
   shadow.addEventListener('click',resume)
   shadow.addEventListener('close',resume,true)
@@ -148,16 +149,17 @@ export function initGridPractice(campaign=false){
   if(campaign){
     $('edit').textContent='军情'
     $('edit').onclick=()=>board.show('intel')
-    return (report,send,current)=>{
+    return (report,send,current,onExit)=>{
       if(modal.open)return
+      afterClose=onExit
       const session={report,send,current,close:()=>modal.close(),resume,alive:()=>modal.open&&board===instance}
-      shadow.querySelector('header h2').textContent=report.outcome?'九宫战报':'九宫出征'
+      shadow.querySelector('header h2').textContent=report.outcome?'九宫战报':report.weekly?report.practice.name:'九宫出征'
       document.body.append(modal)
       reset(null,session)
       const instance=board
       modal.showModal()
       if(report.outcome)board.show('result')
-      if(!report.awards)refresh=setInterval(()=>instance.syncResult(),800)
+      if(!report.outcome||!report.awards&&!report.weekly&&!report.wild)refresh=setInterval(()=>instance.syncResult(),800)
       resume()
     }
   }

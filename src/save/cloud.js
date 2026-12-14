@@ -64,7 +64,7 @@ export async function attachCloud(game) {
   game.setRoleKey=async(op,key)=>apply(await request({op,key,role:game.cloudIdentity.id,revision}));
   game.cloud=true;game.clockNow=()=>Date.now()+clockOffset;game.restore=()=>false;
   game.sync=async()=>apply(await request({op:'sync'}));
-  for(const op of ['marchGrid','issueGrid','choosePreparationTeam','saveExpeditionTeam','resolveNews','weeklyFight','wildInvite','wildJoin','wildLocate','wildCancel','crossingOrder','savePreparation','adjustPreparation','confirmPreparation','collectPreparation','trainPreparation','wildDispatch','wildScout','wildTrade','draw','exchange','work','deploy','startConvoy','chooseBridge','collectSupply','upgrade','develop','station','frontPreference','guideAct','finishGuide','showRecovery','claimExpedition','chooseRegionPact']){
+  for(const op of ['marchGrid','issueGrid','choosePreparationTeam','saveExpeditionTeam','resolveNews','weeklyGrid','weeklyOrder','weeklyFight','wildInvite','wildJoin','wildLocate','wildCancel','crossingOrder','savePreparation','adjustPreparation','confirmPreparation','collectPreparation','trainPreparation','wildDispatch','wildScout','wildTrade','draw','exchange','work','deploy','startConvoy','chooseBridge','collectSupply','upgrade','develop','station','frontPreference','guideAct','finishGuide','showRecovery','claimExpedition','chooseRegionPact']){
     game[op]=(...args)=>{
       if(op==='work')args=[args[0],args[2]||'spear'];
       if(op==='deploy'||op==='startConvoy')args=[args[0],args[1],args[2],args[5],args[6],...(args[7]?[args[7]]:[])];

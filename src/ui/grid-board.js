@@ -1,3 +1,4 @@
+import {jointLines} from '../core/systems/joint-report'
 import {frontField} from '../render/campaign-art'
 import {campaignState,campaignTrace} from '../core/systems/grid-campaign'
 import {fieldRound,gridFormations} from '../core/systems/grid-field'
@@ -7,7 +8,8 @@ import {troops,shapes,count,bonusText} from '../core/systems/grid-army'
 
 export function gridBoard(root,drafts,previous,onResult,edit,session){
   let mission=session?.report,pending=false,error=''
-  const target=mission?globalThis.SanguoBattle.targets[mission.targetId]:null
+  const target=mission?globalThis.SanguoBattle.reportTarget(mission):null
+  const back=mission?.weekly?'返回周战报':'返回沙盘'
   const $=id=>root.getRootNode().getElementById(id)
   const Theatre={reduced:matchMedia('(prefers-reduced-motion:reduce)'),cue:key=>globalThis.SanguoAudio?.effect(key)}
   const totals=mission?[mission.count,mission.opponent.troops]:drafts.map(d=>count(d.army))
@@ -124,7 +126,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     }else if(state.over){
       title='战局已定 · '+state.over;note='第 '+state.round+' 回合'
       tip='我军损兵 '+(totals[0]-G.total(state,0))+'　敌军损兵 '+(totals[1]-G.total(state,1))
-      opts=(mission?button('leave','返回沙盘'):button('redo','换阵再战'))+button('replay','回看')
+      opts=(mission?button('leave',back):button('redo','换阵再战'))+button('replay','回看')
     }else{
       const moving=G.at(state,0,selected)
       title=moving?'换位 · '+moving.name:en?(foe.ultimate?'敌绝技 · ':'敌策 · ')+en.name+' '+(foe.ultimate?en.ultimate:G.skill(en)):'敌将暂未出招'
@@ -137,6 +139,9 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         const brief=fieldRound(state)
         opts='<span class="field-info">'+brief.label+'</span>'
         if(state.round===1)$('g-go').textContent='出击'
+        if(mission.weekly&&!moving&&brief.event){
+          tip=brief.event.crew+' · <b>'+(brief.event.met?'已反制':'敌军增伤 '+brief.event.percent+'%')+'</b>'
+        }
       }
       if(charged(u)&&!moving){
         const art=artInfo(u)
@@ -184,7 +189,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       session.resume()
     }catch{
       if(!session.alive())return
-      pending=false;auto=false;error='军令未确认，请返回沙盘核对进度';render()
+      pending=false;auto=false;error=mission.weekly?'军令未确认，请返回周战报核对进度':'军令未确认，请返回沙盘核对进度';render()
     }
   }
   function execute(){
@@ -352,18 +357,22 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       <p>先点我军一格，再点空格移动或点另一队交换。开战前不限次数，之后每轮可换一次。也可拖动布阵。</p>
       <p><b>每轮选一将出招</b>，下轮该将休整。仅剩一将时可连续施法。赵云沿自身所在一路贯穿，关羽横扫最近一排，周瑜点选敌格火攻相邻四格。</p>
       <p><b>兵团自动协战</b>。前排矛兵使本路后方受到的贯穿伤害减半，同路矛兵还可截骑反击。骑兵绕后，弓兵追射残兵。工兵使正后方一格减伤 45%，对敌方工兵额外造成 65% 伤害。</p>
-      <p>同阶段双方同时出手。击溃全军或第八轮后余兵多者获胜。${mission?'正式出征按实扣兵，军令提交后自动保存。抵达五分钟后未完成的回合将托管。':'演武借兵，不扣库存、不发奖励。刷新后重开。'}</p><p>亲卫也计入总兵力。适配兵种使战法伤害提高 15%，满足武将特长再提高 25%。详见上方武将信息。</p>`
+      <p>同阶段双方同时出手。击溃全军或第八轮后余兵多者获胜。${mission?.weekly?'周战役借兵，不扣库存。每轮自动保存，周一零点轮换。':mission?.wild?'野战由双方编队在服务器自动交锋。':mission?'正式出征按实扣兵，军令提交后自动保存。抵达五分钟后未完成的回合将托管。':'演武借兵，不扣库存、不发奖励。刷新后重开。'}</p><p>亲卫也计入总兵力。适配兵种使战法伤害提高 15%，满足武将特长再提高 25%。详见上方武将信息。</p>`
 
     if(which==='result'){
       const ownLoss=totals[0]-G.total(state,0),delta=compare?compare.loss-ownLoss:0
       html='<p>'+(G.layouts[start.layout]?.name||'自定阵')+' · '+state.round+' 回合<br>我军损兵 <b>'+ownLoss+'</b>　敌军损兵 <b>'+(totals[1]-G.total(state,1))+'</b></p>'
-      if(receipt){
+      if(receipt?.weekly){
+        const earned=Object.entries(receipt.weeklyReward||{}).map(([k,v])=>globalThis.Sanguo.resources[k][0]+' +'+v)
+        html+='<p><b>江东周战役</b> · 借兵不扣库存<br>'+(earned.length?'本周首胜 · '+earned.join('　'):'本场无新增首胜奖励')+'</p>'
+      }else if(receipt){
+        if(receipt.joint)html+='<section aria-label="双军合报"><b>双军合报</b>'+jointLines(receipt.joint).map(line=>'<p>'+line+'</p>').join('')+'</section>'
         const awards=receipt.awards?.map(h=>h.name+' +'+h.xp).join('　')
         const reward=Object.entries(receipt.loot).map(([k,v])=>globalThis.Sanguo.resources[k][0]+' +'+v).join('　')
-        html+='<p id="grid-receipt"><b>'+(awards?'已归营':'归营后结算')+'</b> · '+(receipt.conquest||'九宫出征')+(receipt.grid.timeout?' · 超时托管':'')+
+        html+='<p id="grid-receipt"><b>'+(awards||receipt.wild?'已归营':'归营后结算')+'</b> · '+(receipt.wild?.name||receipt.conquest||'九宫出征')+(receipt.grid.timeout?' · 超时托管':'')+
           (reward?'<br>'+reward:'')+(awards?'<br>战功　'+awards:'')+'</p>'
       }
-      if(receipt)html+=receipt.rounds.map((r,i)=>r.water?'<div class="entry">第 '+(i+1)+' 回合 · '+r.field+'<small>'+r.water.crew+' · 我损 '+r.playersLost+' / 敌损 '+r.enemiesLost+'</small></div>':'').join('')
+      if(receipt)html+=receipt.rounds.map((r,i)=>r.water?'<div class="entry">第 '+(i+1)+' 回合 · '+r.field+'<small>'+r.water.crew+' · 我损 '+r.playersLost+' / 敌损 '+r.enemiesLost+'</small>'+(r.water.weekly?'<button data-watch="'+trace.findIndex(f=>f.field&&f.round===i+1)+'">回看'+r.water.label+'</button>':'')+'</div>':'').join('')
       if(compare)html+='<p>同一敌阵 · 上场'+compare.outcome+'，损兵 '+compare.loss+' / '+compare.total+'。本场<b>'+(delta===0?'战损相同':(delta>0?'少损 ':'多损 ')+Math.abs(delta)+' 人')+'</b></p>'
       for(const side of [0,1]){
         html+='<details '+(!side?'open':'')+'><summary>'+(side?'敌军':'我军')+' · 兵力明细</summary>'
@@ -376,7 +385,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       const most=state.units.slice(7).sort((a,b)=>b.kills-a.kills)[0]
       const advice=most.shape===0?'试把矛兵放在这一路前排。':most.shape===1?'试着把前排武将换到工兵身后。':most.shape===2?'分散站位，减少四格战法命中。':most.i===4?'用同路矛兵截骑。':most.i===5?'让工兵掩护残兵。':'用骑兵切入后排，弓兵追击残兵。'
       html+='<p>'+(saves.length?'防护共挡下 '+saves.reduce((n,v)=>n+v.saved,0)+' 点伤害。':'我军未触发有效防护。')+(most.kills?'敌军<b>'+most.name+'</b>击退 '+most.kills+' 人。'+advice:'')+'</p>'
-      html+='<div class="actions">'+button('log','逐步战况')+button('replay','整场回看')+(mission?button('leave','返回沙盘',true):button('edit','换将配兵')+button('redo','换阵再战',true))+'</div>'
+      html+='<div class="actions">'+button('log','逐步战况')+button('replay','整场回看')+(mission?button('leave',back,true):button('edit','换将配兵')+button('redo','换阵再战',true))+'</div>'
     }
     if(which==='log'){
       const log=trace.slice(0,index-(frame&&!landed?1:0)).filter(f=>f.fx.length).reverse()
