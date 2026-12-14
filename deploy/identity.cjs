@@ -18,6 +18,7 @@ function session(folder,token){
   return entry&&ownerFile(entry.owner)?{file:path.join(folder,entry.owner),link,entry}:null;
 }
 function cookie(req,token,age=year){
+  if(req.pagesClient)return {'Set-Cookie':'__Host-sanguo_pages='+token+'; Path=/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age='+age};
   const secure=req.headers['x-forwarded-proto']==='https'||req.socket.encrypted;
   return {'Set-Cookie':'sanguo_trial='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+age+(secure?'; Secure':'')};
 }

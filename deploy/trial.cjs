@@ -64,7 +64,8 @@ function present(record,message){
   return {identity:{id:record.roleId,bound:!!record.binding},state:record.state,revision:record.revision,message:message||'',serverTime:Date.now()};
 }
 function handle(req,res,body){
-  const match=/(?:^|;\s*)sanguo_trial=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'');
+  const pattern=req.pagesClient?/(?:^|;\s*)__Host-sanguo_pages=([a-f0-9]{64})(?:;|$)/:/(?:^|;\s*)sanguo_trial=([a-f0-9]{64})(?:;|$)/;
+  const match=pattern.exec(req.headers.cookie||'');
   const folder=path.resolve(directory);
   fs.mkdirSync(folder,{recursive:true,mode:0o700});
   corridor.recover(folder,store);
@@ -77,7 +78,7 @@ function handle(req,res,body){
   if(identity.handle({body,req,folder,file,record,session:active,store,present,respond:(status,data,headers)=>reply(res,status,data,headers)}))return;
   if(record&&body.role&&body.role!==record.roleId)return reply(res,409,present(record,'云端角色已切换，请刷新'));
   if(!record){
-    if(match||body.op!=='start')return reply(res,401,{error:'设备登录已失效，请用找回码登录'},identity.cookie(req,'',0));
+    if(match||body.op!=='start'||(req.pagesClient&&body.resume))return reply(res,401,{error:'设备登录已失效，请用找回码登录'},identity.cookie(req,'',0));
     const now=Date.now(),ip=req.headers['cf-connecting-ip']||req.socket.remoteAddress;
     for(const [k,v] of starts)if(v.time+600000<now)starts.delete(k);
     const limit=starts.get(ip)||{time:now,count:0};if(limit.count>=12)return reply(res,429,{error:'稍后再创建试玩账户'});
@@ -132,6 +133,17 @@ function handle(req,res,body){
   return reply(res,200,response);
 }
 exports.trial=function(req,res){
+  const origin=req.headers.origin;
+  req.pagesClient=origin==='https://zackzouzzz.github.io';
+  res.setHeader('Vary','Origin');
+  if(req.pagesClient){
+    res.setHeader('Access-Control-Allow-Origin',origin);
+    res.setHeader('Access-Control-Allow-Credentials','true');
+    if(req.method==='OPTIONS'){
+      res.writeHead(204,{'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type, X-Sanguo-Trial','Access-Control-Max-Age':'600'}).end();
+      return;
+    }
+  }else if(req.method==='OPTIONS')return reply(res,403,{error:'来源未授权'});
   if(req.method!=='POST'||req.headers['x-sanguo-trial']!=='1'||!/^application\/json\b/i.test(req.headers['content-type']||''))return reply(res,400,{error:'请通过游戏进入试玩'});
   let raw='',bytes=0;
   req.on('data',chunk=>{bytes+=chunk.length;if(bytes<=4096)raw+=chunk;});

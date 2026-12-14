@@ -1,4 +1,18 @@
 const modeKey='sanguo-save-mode';
+export const onPages=location.origin==='https://zackzouzzz.github.io'&&location.pathname.startsWith('/sandbox/');
+const resumeKey='sanguo-pages-resume';
+let endpoint;
+async function trialURL(){
+  if(!onPages)return './api/trial';
+  if(!endpoint){
+    const res=await fetch('./x5.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)});
+    if(!res.ok)throw Error('无法读取 X5 地址');
+    const {origin}=await res.json();
+    if(typeof origin!=='string'||!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(origin))throw Error('X5 地址无效');
+    endpoint=origin+'/api/trial';
+  }
+  return endpoint;
+}
 export const wantsCloud=()=>localStorage.getItem(modeKey)==='cloud';
 export function chooseCloud(active){
   if(active)localStorage.setItem(modeKey,'cloud');else localStorage.removeItem(modeKey);
@@ -8,20 +22,26 @@ export async function request(payload){
   let error;
   for(let attempt=0;attempt<2;attempt++){
     try{
-      const response=await fetch('./api/trial',{method:'POST',credentials:'same-origin',cache:'no-store',
-        headers:{'Content-Type':'application/json','X-Sanguo-Trial':'1'},body:JSON.stringify(payload),signal:AbortSignal.timeout(6000)});
+      const resume=onPages&&payload.op==='start'&&localStorage.getItem(resumeKey)==='1';
+      const response=await fetch(await trialURL(),{method:'POST',credentials:onPages?'include':'same-origin',cache:'no-store',redirect:'error',
+        headers:{'Content-Type':'application/json','X-Sanguo-Trial':'1'},body:JSON.stringify(resume?{...payload,resume:true}:payload),signal:AbortSignal.timeout(6000)});
       let data;
       try{data=await response.json();}catch{
         throw Object.assign(new Error('云端暂时无法确认，请稍后重试'),{status:response.status});
       }
       if(!response.ok&&!(response.status===409&&data.state)){
         if(response.status===401&&wantsCloud()){
+          if(onPages)localStorage.removeItem(resumeKey);
           sessionStorage.setItem('sanguo-open-role-login','1');chooseCloud(false);
         }
         throw Object.assign(new Error(data.error||'云端连接失败'),{status:response.status});
       }
+      if(onPages){
+        if(payload.op==='roleLogout')localStorage.removeItem(resumeKey);
+        else if(data.identity)localStorage.setItem(resumeKey,'1');
+      }
       return data;
-    }catch(e){error=e;if(payload.op.startsWith('role')||e.status<500)throw e;}
+    }catch(e){endpoint=undefined;error=e;if(payload.op.startsWith('role')||e.status<500)throw e;}
   }
   throw error;
 }

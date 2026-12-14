@@ -16,7 +16,7 @@ import {returnBrief} from '../core/systems/return-brief';
 import {preloadUltimatePoster} from '../render/ultimate-cinema';
 import {installEastWeekly} from './east-weekly';
 import {installRoleControls} from './cloud-role';
-import {chooseCloud} from '../save/cloud';
+import {chooseCloud,onPages} from '../save/cloud';
 import {withSaveLock,onOtherTabSave} from '../save/local-game';
 import {skillList,recruitmentView,recruitAction,selectCatalog,updateClock,resetRecruitmentView} from './recruitment';
 import './recruitment.css';
@@ -527,6 +527,9 @@ export function initInterface() {
     if(el.id==='save-status'){
       refreshRoles();const dialog=$('save-mode');dialog.querySelector('h2').textContent=g.cloud?'云端试玩存档':'本地试玩存档';
       dialog.querySelector('p').textContent=g.cloud?'当前在 X5 保存进度。返回本地可继续此前的单机进度。':'X5 云端试玩使用独立进度。当前本地武将和资源将保留，随时可以切回。';
+      if(onPages&&!g.cloudIdentity?.bound)dialog.querySelector('p').textContent=g.cloud?
+        '请先绑定角色并保存找回码，换设备或 X5 入口变更后可凭码继续。':
+        '已有 X5 角色请用找回码登录。旧网址的本地存档保留在原浏览器和原网址下。';
       $('switch-save').textContent=g.cloud?'返回本地存档':'进入云端试玩';dialog.showModal();return;
     }
     if(el.id==='resume-cloud-play'){
