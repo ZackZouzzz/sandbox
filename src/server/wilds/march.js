@@ -28,7 +28,7 @@ function road(node){
 export function route(node,army){
   const path=road(node),length=lengthOf(path),size=count(army);
   const speed=.8+.7*army.horse/Math.max(1,size);
-  return {from:origin,to:node.geo,path,distance:Math.round(length*100),cost:Math.ceil(3+length*.9+size*.18),
+  return {from:origin,to:node.geo,path,distance:Math.round(length*100),cost:Math.ceil(node.large?size*(.02+length*.003):3+length*.9+size*.18),
     travel:Math.ceil((5+length*1.5)/speed)*1000};
 }
 export function position(m,now){
@@ -50,7 +50,7 @@ export function plan(node,army,now,opponent){
 }
 export function validParty(game,army,form,ids){
   return army&&Object.keys(army).length===4&&unitIds.every(k=>Number.isInteger(army[k])&&army[k]>=0&&army[k]<=game.state.units[k])
-    &&count(army)>=6&&formations.includes(form)&&Array.isArray(ids)&&ids.length<=3
+    &&count(army)>=(game.state.armyVersion===2?300:6)&&formations.includes(form)&&Array.isArray(ids)&&ids.length<=3
     &&new Set(ids).size===ids.length&&ids.every(i=>Number.isInteger(i)&&game.state.owned.includes(i));
 }
 

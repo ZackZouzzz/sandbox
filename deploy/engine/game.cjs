@@ -27,6 +27,102 @@ function officerProfile(index, progress, skin = false) {
     skills: hero.skills.filter((s) => s.unlock <= progress.level).map((s) => ({ ...s, amount: skillPower(s, progress.skill, progress.stars) }))
   };
 }
+const commandRanks = [1e3, 1500, 2e3, 2500, 3e3, 3400, 3800, 4200, 4600, 5e3];
+const townRanks = [4e3, 7e3, 12e3, 18e3, 27e3, 35e3, 45e3, 6e4, 75e3, 1e5];
+const batches = [500, 800, 1200, 1500, 2e3, 2500, 3e3, 4e3, 5e3, 6e3];
+const speeds = [300, 400, 500, 600, 750, 900, 1100, 1300, 1500, 1800];
+const rows = [1, 1, 2, 2, 2, 3, 3, 4, 4, 5];
+const rates = { spear: [1e3, 300, 0, 10], bow: [1e3, 600, 0, 11], horse: [1800, 400, 0, 15], engineer: [1200, 800, 400, 13] };
+const ordinary = [800, 1500, 2500, 4e3, 5500, 7e3, 8500, 1e4, 12e3, 15e3];
+const elite = [1500, 2500, 4e3, 5500, 7500, 9e3, 11e3, 13e3, 16e3, 2e4];
+const advice$1 = [1500, 2500, 4e3, 5500, 7500, 9e3, 10500, 12e3, 14e3, 15e3];
+const scaled = (cost) => Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, ["food", "wood", "stone"].includes(k) ? v * 10 : v]));
+function musterTargets(targets2, divide2) {
+  const fixed = { bandits: 800, rival: 2e3, jiange: 3e3, xiangyang: 3500, hefei: 4e3, "shu-bandits": 800, "shu-pass": 2500 };
+  for (const [id, t] of Object.entries(targets2)) {
+    const troops2 = fixed[id] || (t.level ? (t.elite ? elite : ordinary)[t.level - 1] : t.troops * 100);
+    const site = { ...t, troops: troops2, loot: scaled(t.loot || {}), suggested: t.level ? advice$1[t.level - 1] : Math.ceil(troops2 * 1.25) };
+    if (t.defenders) site.defenders = divide2(t.defenders, troops2);
+    if (t.yield) site.yield = t.yield * 10;
+    targets2[id] = site;
+  }
+}
+function trainSpec(level, unit, bonus, n) {
+  const i = level - 1, limit = batches[i], speed = Math.floor(speeds[i] * (100 + bonus) / 100);
+  const amount = n != null ? n : limit, [food, wood, stone, weight] = rates[unit];
+  const price = (v) => Math.ceil(v * amount / 1e3);
+  return {
+    amount,
+    limit,
+    speed,
+    slots: rows[i],
+    type: "troops",
+    cost: { food: price(food), wood: price(wood), ...stone ? { stone: price(stone) } : {} },
+    seconds: Math.ceil(amount * 6 * weight / speed)
+  };
+}
+function convertSave(s) {
+  var _a, _b;
+  if (s.armyVersion === 2 || s.mission || ((_a = s.hunt) == null ? void 0 : _a.active)) return false;
+  s.armyVersion = 2;
+  s.wallet = scaled(s.wallet);
+  s.wallet.troops *= 100;
+  s.recruited *= 100;
+  for (const k of Object.keys(s.units)) s.units[k] *= 100;
+  for (const [id, j] of Object.entries(s.jobs)) {
+    if (id === "camp") {
+      j.amount *= 100;
+      continue;
+    }
+    j.amount *= 10;
+    j.bank = (j.bank || 0) * 10;
+  }
+  if ((_b = s.reports[0]) == null ? void 0 : _b.army) s.lastArmy = Object.fromEntries(Object.entries(s.reports[0].army).map(([k, v]) => [k, v * 100]));
+  if (s.preparation) for (const k of Object.keys(s.preparation.army)) s.preparation.army[k] *= 100;
+  s.ward = { light: [], heavy: { spear: 0, bow: 0, horse: 0, engineer: 0 } };
+  s.reserves = [];
+  return true;
+}
+function assigned(team, n) {
+  let rest = n, weight = team.reduce((a, h) => a + commandRanks[h.level - 1], 0);
+  return team.map((h) => {
+    const cap = commandRanks[h.level - 1], size = Math.min(cap, Math.round(rest * cap / weight));
+    rest -= size;
+    weight -= cap;
+    return { name: h.name, cap, size };
+  });
+}
+function casualties(s, m, kind, now) {
+  if (s.armyVersion !== 2 || !m.army || !m.playerUnits) return;
+  const [quick, slow] = { newbie: [80, 20], ordinary: [60, 30], elite: [50, 30], pk: [40, 35], siege: [30, 40] }[kind];
+  const result = { light: 0, heavy: 0, dead: 0, byType: {} }, army = {};
+  for (const k of Object.keys(s.units)) {
+    const loss2 = m.army[k] - m.playerUnits[k];
+    const light = Math.floor(loss2 * quick / 100), heavy = Math.round(loss2 * (quick + slow) / 100) - light, dead = loss2 - light - heavy;
+    result.byType[k] = { light, heavy, dead };
+    result.light += light;
+    result.heavy += heavy;
+    result.dead += dead;
+    s.ward.heavy[k] += heavy;
+    army[k] = light;
+  }
+  if (result.light) s.ward.light.push({ army, end: now + 6e4 });
+  m.casualties = result;
+}
+function recover(s, now) {
+  if (!s.ward) return false;
+  const ready = s.ward.light.filter((job) => job.end <= now);
+  if (!ready.length) return false;
+  for (const job of ready) for (const [id, n] of Object.entries(job.army)) {
+    s.units[id] += n;
+    s.wallet.troops += n;
+  }
+  s.ward.light = s.ward.light.filter((job) => job.end > now);
+  return true;
+}
+function marchFood(n, site) {
+  return Math.ceil(n * (site.march || 5e3) / 2e5);
+}
 function weeklyTactic(id, turn, opening, live, formation) {
   let met, crew, label, percent;
   if (id === "weekly-fire" && turn === 2) {
@@ -373,7 +469,7 @@ const sites = [
   ["sanying", 10, "east", "濡须三营都督", "濡须都督", null, [118.3, 30.9], "crane", [54, 22, 54, 62], "首轮齐射 +30%，次轮火攻 +40%，第三轮结垒使我军减威 35%。出征可选一道截令，对应兵种至少占四分之一。"]
 ];
 const veteranSites = Object.fromEntries(sites.map(([id, level, region, name, enemy, land2, geo, formation, army, scouting]) => {
-  const total = army.reduce((a, b) => a + b), elite = !land2;
+  const total = army.reduce((a, b) => a + b), elite2 = !land2;
   const target = {
     name,
     enemy,
@@ -383,14 +479,14 @@ const veteranSites = Object.fromEntries(sites.map(([id, level, region, name, ene
     formation,
     troops: total,
     veteran: id,
-    elite,
+    elite: elite2,
     scouting,
-    kind: elite ? "精英营寨" : { food: "粮田", wood: "林地", stone: "矿场" }[land2],
+    kind: elite2 ? "精英营寨" : { food: "粮田", wood: "林地", stone: "矿场" }[land2],
     defenders: { spear: army[0], horse: army[1], engineer: army[2], bow: army[3] },
     march: 4e3 + level * 1300,
     loot: land2 ? { [land2]: level * 48 } : { food: level * 24, stone: level * 12 },
     ...land2 ? { land: land2, yield: 6 * level + 3 } : {},
-    ...elite ? { firstTickets: level < 7 ? 1 : level < 10 ? 2 : 3 } : {}
+    ...elite2 ? { firstTickets: level < 7 ? 1 : level < 10 ? 2 : 3 } : {}
   };
   if (id === "poxiao") {
     const index = officers.findIndex((h) => h.name === "张辽");
@@ -609,7 +705,7 @@ const effects = {
   rally: ["奋", "伤害 +25%"],
   weak: ["疲", "伤害 −30%"],
   break: ["破", "受到伤害 +30%"],
-  burn: ["燃", "本轮末灼烧 2 兵"],
+  burn: ["燃", "本轮末灼烧（万人军制按目标初始兵力 15%，小队 2 人）"],
   execute: ["斩", "对半兵及以下额外增伤 50%"],
   drain: ["乱", "武将怒气 −45"],
   supply: ["援", "解除负面状态，其他武将怒气 +25"]
@@ -653,8 +749,8 @@ function afterArts(s, casts) {
   for (const c of specials) {
     const u = s.units[c.id], { kind, scope } = artInfo(u);
     const allies = s.units.filter((v) => v.side === u.side && v.hp);
-    const rows = allies.map((v) => Math.floor(v.slot / 3));
-    const affected = scope === "hit" ? s.units.filter((v) => v.hp && v.side !== u.side && c.zone.includes(v.slot)) : allies.filter((v) => scope === "army" || (scope === "lane" ? u.slot % 3 === v.slot % 3 : Math.floor(v.slot / 3) === (scope === "front" ? Math.min(...rows) : Math.max(...rows))));
+    const rows2 = allies.map((v) => Math.floor(v.slot / 3));
+    const affected = scope === "hit" ? s.units.filter((v) => v.hp && v.side !== u.side && c.zone.includes(v.slot)) : allies.filter((v) => scope === "army" || (scope === "lane" ? u.slot % 3 === v.slot % 3 : Math.floor(v.slot / 3) === (scope === "front" ? Math.min(...rows2) : Math.max(...rows2))));
     for (const v of affected) {
       if (kind === "execute") continue;
       if (kind === "supply") {
@@ -926,7 +1022,8 @@ const Formation = /* @__PURE__ */ (() => {
     const fires = s.units.filter((t) => t.hp && t.status.burn).map((t) => {
       const a2 = t.status.burn.source;
       delete t.status.burn;
-      return { a: a2, t: t.id, n: 2, unmitigated: 2, reason: "灼烧" };
+      const n = s.field && s.units.some((u) => u.command) ? Math.max(2, Math.round(t.max * 0.15)) : 2;
+      return { a: a2, t: t.id, n, unmitigated: n, reason: "灼烧" };
     });
     if (fires.length && total(s, 0) && total(s, 1)) record("灼烧", damage(fires));
     const a = total(s, 0), b = total(s, 1);
@@ -951,12 +1048,13 @@ const regiments = { spear: ["枪卫", "列矛横扫", 1], horse: ["游骑", "疾
 const deployment = (id) => layouts[gridFormations.indexOf(id)].slots;
 const gridDeadline = 3e5;
 const returnTime = 3500;
-function detach(army, team) {
+function detach(army, team, strength) {
   const pool = { ...army }, size = Math.max(1, Math.round(count$1(pool) * 0.15));
   const leaders = [0, 1, 2].map((i) => {
+    const body = strength ? Math.max(1, Math.round(strength[i].size * 0.45)) : size;
     const hero = team[i], profile = generals[hero == null ? void 0 : hero.asset];
-    const type = profile && pool[profile.affinity] >= size ? profile.affinity : Object.keys(troops).sort((a, b) => pool[b] - pool[a])[0];
-    const max = Math.min(size, pool[type], Math.max(1, count$1(pool) - (2 - i)));
+    const type = profile && pool[profile.affinity] >= body ? profile.affinity : Object.keys(troops).sort((a, b) => pool[b] - pool[a])[0];
+    const max = Math.min(body, pool[type], Math.max(1, count$1(pool) - (2 - i)));
     pool[type] -= max;
     if (hero) {
       const baseline = officers[hero.index].skills[0].amount;
@@ -966,13 +1064,27 @@ function detach(army, team) {
     const [name, skill, shape] = regiments[type];
     return { name: name + "甲乙丙"[i], skill, shape, key: type, type, max, npc: true, level: 1 };
   });
+  if (strength) {
+    const remainder = { ...pool };
+    leaders.forEach((u, i) => {
+      const share = strength[i], line = {};
+      let need = share.size - u.max;
+      for (const k of Object.keys(remainder)) {
+        line[k] = Math.min(need, remainder[k]);
+        remainder[k] -= line[k];
+        need -= line[k];
+      }
+      u.command = { ...share, line };
+    });
+  }
   return [...leaders, ...Object.entries(troops).map(([key2, name]) => ({ key: key2, type: key2, name, max: pool[key2] }))];
 }
 function campaignGrid(b, targetId, target, formation, army, team, now, bonus, pact) {
   const enemyArmy = b.defendingArmy(target), foes = target.opposition || [];
   const bonds2 = (list, army2) => teamBonds({ team: list.map((h) => h.asset), army: army2 });
+  const strength = team.length === 3 && count$1(army) >= 300 ? assigned(team, count$1(army)) : null;
   const opening = Formation.assemble(
-    [detach(army, team), detach(enemyArmy, foes)],
+    [detach(army, team, strength), detach(enemyArmy, foes)],
     [bonds2(team, army), bonds2(foes, enemyArmy)],
     [deployment(formation), deployment(target.formation)]
   );
@@ -1003,9 +1115,9 @@ function campaignGrid(b, targetId, target, formation, army, team, now, bonus, pa
 function pack({ snap, ...frame }) {
   return { ...frame, rest: snap.rest, over: snap.over, rows: snap.units.map((u) => [u.slot, u.hp, u.kills, u.rage, u.fraction || 0, u.status]) };
 }
-function unpack(grid, { rows, rest, over, ...frame }) {
+function unpack(grid, { rows: rows2, rest, over, ...frame }) {
   const units = grid.opening.units.map((u, i) => {
-    const [slot, hp, kills, rage, fraction, status] = rows[i];
+    const [slot, hp, kills, rage, fraction, status] = rows2[i];
     return { ...u, slot, hp, kills, rage, fraction, status };
   });
   return { ...frame, snap: { ...grid.opening, units, rest, over, round: frame.round } };
@@ -1332,8 +1444,8 @@ function orderWeekly(g, cmd, now) {
   return archive(g, week, week.entries.find((s) => s.id === m.weekly), m);
 }
 const crossingRoutes = {
-  landing: { name: "先取渡口", site: "chaisang-woods", objective: "夺下柴桑林地的渡头", effect: "夺下渡头后，14 名火船工兵撤离横江，守军由 88 人降至 74 人。" },
-  stores: { name: "先保粮道", site: "wujun-fields", objective: "驱走吴郡粮田的劫粮队", effect: "护住粮道后，横江守军仍有 88 人，我军在决战全程获得 18% 攻击加成。" }
+  landing: { name: "先取渡口", site: "chaisang-woods", objective: "夺下柴桑林地的渡头", effect: "夺下渡头后，横江守军撤走约六分之一兵力，均为火船工兵。" },
+  stores: { name: "先保粮道", site: "wujun-fields", objective: "驱走吴郡粮田的劫粮队", effect: "护住粮道后，横江守军兵力不变，我军在决战全程获得 18% 攻击加成。" }
 };
 function crossingBrief(state) {
   const chapter = state.crossing, route2 = crossingRoutes[chapter == null ? void 0 : chapter.route];
@@ -1351,7 +1463,8 @@ function crossingBrief(state) {
 function crossingTarget(state, id, target) {
   if (id !== "huochuan" || crossingBrief(state).step !== "final") return target;
   const route2 = state.crossing.route;
-  if (route2 === "landing") return { ...target, crossingRoute: route2, troops: target.troops - 14, defenders: { ...target.defenders, engineer: target.defenders.engineer - 14 } };
+  const withdrawn = Math.round(target.troops * 14 / 88);
+  if (route2 === "landing") return { ...target, crossingRoute: route2, troops: target.troops - withdrawn, defenders: { ...target.defenders, engineer: target.defenders.engineer - withdrawn } };
   return { ...target, crossingRoute: route2, supplyAttack: 0.18 };
 }
 function crossingFreight(chapter, now, claim) {
@@ -1411,8 +1524,9 @@ function preparationStatus(g, b) {
   if (!d) return null;
   const missing = Object.fromEntries(b.unitIds.map((k) => [k, Math.max(0, d.army[k] - g.state.units[k])]));
   const needed = b.total(missing), n = b.total(d.army), limit = g.commandLimit(d.team);
-  const blocked = g.state.mission || ((_a = g.state.hunt) == null ? void 0 : _a.active) ? "已有部队在外，归营后可确认出征。" : d.team.some((i) => !g.state.owned.includes(i)) || n > limit ? "武将或统兵上限已变化，请重新备战。" : g.campaignLock(d.target) || "";
-  const room = Math.max(0, g.troopCap() - g.state.wallet.troops);
+  const food = b.large ? g.marchFood(n, g.campaignTarget(d.target)) : 0;
+  const blocked = g.state.wallet.food < food ? "行粮不足，需 " + food + " 粮草。" : g.state.mission || ((_a = g.state.hunt) == null ? void 0 : _a.active) ? "已有部队在外，归营后可确认出征。" : d.team.some((i) => !g.state.owned.includes(i)) || n > limit ? "武将或统兵上限已变化，请重新备战。" : g.campaignLock(d.target) || "";
+  const room = g.freeBeds();
   const hint = needed > room ? "驻军空位 " + room + "，尚缺 " + needed + " 人。可升级主城，或按现兵重配。" : "";
   return {
     missing,
@@ -1629,12 +1743,12 @@ function beginBatch(spec, now) {
   return { type: spec.type, amount: spec.amount, seconds: spec.seconds, end: now + spec.seconds * 1e3, bank: 0, batches: 0 };
 }
 function inventory(job, next, now) {
-  const batches = job.batches || 0, bank = job.bank || 0;
-  if (batches === storageBatches || now < job.end) return { ...job, batches, bank };
-  const additional = Math.min(storageBatches - batches - 1, Math.floor((now - job.end) / (1e3 * next.seconds)));
+  const batches2 = job.batches || 0, bank = job.bank || 0;
+  if (batches2 === storageBatches || now < job.end) return { ...job, batches: batches2, bank };
+  const additional = Math.min(storageBatches - batches2 - 1, Math.floor((now - job.end) / (1e3 * next.seconds)));
   return {
     ...beginBatch(next, job.end + additional * next.seconds * 1e3),
-    batches: batches + 1 + additional,
+    batches: batches2 + 1 + additional,
     bank: bank + job.amount + additional * next.amount
   };
 }
@@ -1713,9 +1827,9 @@ function probabilities(pool, miss) {
   return miss >= 79 ? [0, 0, 100] : [79, 19, 2];
 }
 function roll(r, pool, random) {
-  const [, elite, legend] = probabilities(pool, r.pity[pool]);
+  const [, elite2, legend] = probabilities(pool, r.pity[pool]);
   const roll2 = random() * 100;
-  const grade = roll2 < legend ? "名将" : roll2 < legend + elite ? "精英" : "常备";
+  const grade = roll2 < legend ? "名将" : roll2 < legend + elite2 ? "精英" : "常备";
   const list = byGrade[grade];
   r.pity[pool] = (pool === "normal" ? grade !== "常备" : grade === "名将") ? 0 : r.pity[pool] + 1;
   if (pool === "elite") r.seals++;
@@ -1843,7 +1957,7 @@ function firstMarch(game, battle, now) {
     if (!s.harvests && game.production("farm", now).batches) return gather("farm", "军营正在练兵。趁这段时间收粮，军营会继续训练。");
     return step(number, name + "正在训练", "不用反复点击。练好后，这个按钮会变成「点兵入伍」。", "训练中 · " + seconds(job.end) + " 秒", "wait", { waiting: true });
   }
-  if (count2 < battle.MIN_TROOPS || kinds2.length === 1 && count2 < game.troopCap() && game.canAfford(spec.cost)) {
+  if (battle.large && count2 < 1e3 || count2 < battle.MIN_TROOPS || kinds2.length === 1 && (!battle.large || count2 < 1e3) && count2 < game.troopCap() && game.canAfford(spec.cost)) {
     if (s.wallet.food < spec.cost.food) return gather("farm", "粮草不足。农田会自动生产，收粮后就能继续征兵。");
     if (s.wallet.wood < spec.cost.wood) return gather("forest", "木材不足。林场会自动生产，收取后就能继续征兵。");
     const name = battle.unitTypes[unit].name;
@@ -1853,15 +1967,17 @@ function firstMarch(game, battle, now) {
   if (!s.harvests && game.production("farm", now).batches) return gather("farm", "出征前收下已经成熟的粮草，之后仍会自动生长。");
   const army = battle.spearRoster(0);
   let total = 0;
-  while (total < Math.min(count2, 14)) {
-    for (const k of kinds2) if (army[k] < s.units[k] && total < 14) {
+  const ceiling = battle.large ? 1e3 : 14;
+  if (battle.large && s.wallet.food < 25) return gather("farm", "备足行粮再出发。");
+  while (total < Math.min(count2, ceiling)) {
+    for (const k of kinds2) if (army[k] < s.units[k] && total < ceiling) {
       army[k]++;
       total++;
     }
   }
   const team = s.owned.slice(0, 1), leader = team.length ? game.heroes[team[0]].name : "青川守军";
   const roster2 = kinds2.filter((k) => army[k]).map((k) => battle.unitTypes[k].name + " " + army[k]).join("、");
-  return step(4, "首战编队已备好", leader + "领" + roster2 + "。敌方有 6 人，已选能克制雁行阵的锋矢阵。", "出征流寇营地 · " + total + " 人", "dispatch", { army, team, total });
+  return step(4, "首战编队已备好", leader + "领" + roster2 + "。敌方有 " + battle.targets.bandits.troops + " 人，已选能克制雁行阵的锋矢阵。", "出征流寇营地 · " + total + " 人", "dispatch", { army, team, total });
 }
 const town = { "minutes": 30, "rotation": ["raid", "merchant", "scholar"] };
 const field = { "minutes": 20, "rotation": ["convoy", null] };
@@ -1889,859 +2005,10 @@ function currentNews(state, scope, now) {
     resolved: ((_a = state.newsResolved) == null ? void 0 : _a[scope]) === slot
   };
 }
-function initGame(storage = { read: readSave, write: writeSave }, publish = true) {
-  const resources = {
-    food: ["粮草", "wheat"],
-    wood: ["木材", "wood"],
-    stone: ["石料", "stone"],
-    orders: ["普通券", "ticket"],
-    elite: ["精英券", "ticket"],
-    troops: ["兵力", "flag"]
-  };
-  const buildings = {
-    town: { name: "主城", icon: "town", pos: [55, 48], desc: "统领各处设施。主城升级后，可扩建其他设施，并提高兵力上限。", costs: [{ wood: 75, stone: 55 }, { food: 125, wood: 170, stone: 125 }] },
-    farm: { name: "农田", icon: "wheat", pos: [30, 70], desc: "农田自动耕作，成熟的粮草可手动收割。", costs: [{ wood: 45, stone: 25 }, { wood: 90, stone: 55 }], job: ["播种", "收割", "作物生长中", "food", 75, 7] },
-    forest: { name: "林场", icon: "wood", pos: [27, 34], desc: "役夫自动伐木，手动收取木材后可用于扩建。", costs: [{ food: 45, stone: 25 }, { food: 85, stone: 55 }], job: ["派工伐木", "领取木材", "伐木中", "wood", 60, 6] },
-    quarry: { name: "采石场", icon: "stone", pos: [80, 31], desc: "石匠自动采石，手动收取石料后可用于扩建。", costs: [{ food: 45, wood: 35 }, { food: 85, wood: 65 }], job: ["派工采石", "领取石料", "采石中", "stone", 45, 6] },
-    camp: { name: "军营", icon: "flag", pos: [80, 69], desc: "消耗粮草和木材训练士兵，待训练完成后点兵入伍。", costs: [{ wood: 55, stone: 35 }, { wood: 110, stone: 75 }], job: ["训练士兵", "点兵入伍", "练兵中", "troops", 8, 8] }
-  };
-  const expansionFactors = [1.45, 2, 2.7, 3.5, 4.5, 5.7, 7];
-  for (const building of Object.values(buildings)) {
-    const base = building.costs[1];
-    for (const factor of expansionFactors) {
-      building.costs.push(Object.fromEntries(Object.entries(base).map(([id, price]) => [id, 5 * Math.round(price * factor / 5)])));
-    }
-  }
-  const maxBuildingLevel = buildings.town.costs.length + 1;
-  const heroes = officers;
-  const tasks = [
-    { name: "开垦屯田", description: "在农田完成一次收割", reward: "普通券 ×1", done: (s) => s.harvests >= 1 },
-    { name: "扩建青川", description: "将主城升至 2 级", reward: "精英券 ×1", done: (s) => s.levels.town >= 2 },
-    { name: "点兵成军", description: "军中累计入伍 16 名士兵", reward: "普通券 ×2", done: (s) => s.recruited >= 16 },
-    { name: "城池初成", description: "将主城升至 3 级", reward: "精英券 ×2", done: (s) => s.levels.town >= 3 }
-  ];
-  const taskRewards = [["orders", 1], ["elite", 1], ["orders", 2], ["elite", 2]];
-  const regionalEvents = {
-    west: { name: "蜀道乡勇", title: "栈道还是乡勇", story: "山民愿为青川效力。可以出资修复栈道，也可以请乡勇轮值护送。", choices: {
-      roads: { name: "共修栈道", description: "本战区去程时间缩短 30%。", cost: { wood: 45, stone: 30 }, effect: { travel: 0.3 } },
-      patrol: { name: "请乡勇护军", description: "本战区每回合我方伤亡减少 10%。", cost: {}, effect: { guard: 0.1 } }
-    } },
-    central: { name: "荆州乡绅", title: "兴修水渠", story: "江陵旧渠淤塞。乡绅可以组织修渠，也可以推荐熟悉当地地势的教习。", choices: {
-      canals: { name: "合力修渠", description: "本战区占领的粮田产出增加 50%。", cost: { wood: 45, stone: 25 }, effect: { foodYield: 0.5 } },
-      instructors: { name: "延请教习", description: "武将在本战区每场战斗额外获得 8 战功。", cost: {}, effect: { xp: 8 } }
-    } },
-    east: { name: "江东船帮", title: "江上商路", story: "船帮愿提供渡船。若资助修整货船，也愿意帮军队运回更多物资。", choices: {
-      cargo: { name: "整修货船", description: "本战区胜利所得粮草、木材和石料增加 25%。", cost: { food: 45, wood: 40 }, effect: { loot: 0.25 } },
-      ferries: { name: "借舟渡江", description: "本战区去程时间缩短 25%。", cost: {}, effect: { travel: 0.25 } }
-    } }
-  };
-  const combat2 = globalThis.SanguoBattle;
-  let stored = null;
-  const newGame = () => ({
-    wallet: { food: 150, wood: 110, stone: 80, orders: 2, elite: 0, troops: 0 },
-    levels: Object.fromEntries(Object.keys(buildings).map((id) => [id, 1])),
-    economyVersion: 0,
-    recruit: newRecruitment(clockNow()),
-    jobs: {},
-    owned: [],
-    stations: {},
-    draws: 0,
-    harvests: 0,
-    task: 0,
-    lastDraw: null,
-    preparation: null,
-    preparationSerial: 0,
-    crossing: null,
-    mission: null,
-    reports: [],
-    recruited: 0,
-    territory: {},
-    campaign: {},
-    units: combat2.spearRoster(0),
-    heroProgress: {},
-    guideDone: false,
-    recoveryHiddenFor: null,
-    eliteVictories: {},
-    frontRegion: null,
-    frontCollapsed: false,
-    roadDay: -1,
-    waterDays: {},
-    roadGrain: 0,
-    regionChoices: {},
-    expeditionClaims: {},
-    convoyTrips: 0,
-    bridge: "quiet",
-    ridgeCavalry: false,
-    newsResolved: {},
-    expeditionTeams: {},
-    log: "青川城已就绪。田林矿已自动开工，可先招将或征兵。"
-  });
-  let saveAvailable = true;
-  function read() {
-    var _a, _b, _c, _d, _e, _f;
-    try {
-      const raw = storage.read();
-      stored = raw;
-      const data2 = raw && JSON.parse(raw);
-      if ((data2 == null ? void 0 : data2.wallet) && (data2 == null ? void 0 : data2.levels)) return {
-        ...newGame(),
-        ...data2,
-        wallet: data2.recruit ? data2.wallet : { ...data2.wallet, orders: 0, elite: data2.wallet.orders || 0 },
-        ridgeCavalry: (_b = data2.ridgeCavalry) != null ? _b : cavalryHeavy((_a = data2.reports) == null ? void 0 : _a.find((r) => {
-          var _a2;
-          return ((_a2 = r.convoy) == null ? void 0 : _a2.route) === "ridge";
-        })),
-        units: (_c = data2.units) != null ? _c : combat2.spearRoster(data2.wallet.troops),
-        recruited: (_d = data2.recruited) != null ? _d : data2.wallet.troops,
-        guideDone: (_f = data2.guideDone) != null ? _f : Boolean(((_e = data2.reports) == null ? void 0 : _e.length) || data2.task >= 3)
-      };
-    } catch {
-      saveAvailable = false;
-    }
-    return newGame();
-  }
-  const state = read();
-  function persist() {
-    try {
-      const raw = JSON.stringify(state);
-      storage.write(raw);
-      stored = raw;
-      saveAvailable = true;
-    } catch {
-      saveAvailable = false;
-    }
-  }
-  function restore() {
-    var _a;
-    try {
-      if (storage.read() === stored) return false;
-      const next = read();
-      if (state.mission && !state.mission.grid && ((_a = next.mission) == null ? void 0 : _a.start) === state.mission.start) next.mission = state.mission;
-      Object.assign(state, next);
-      prepareProduction(Date.now());
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  function prepareProduction(now) {
-    const legacy = state.economyVersion !== 1;
-    if (legacy) {
-      for (const [id, since] of Object.entries(state.territory)) {
-        const target = combat2.targets[id];
-        if ((target == null ? void 0 : target.yield) && since <= now) {
-          const elapsed = Math.min(storageBatches, (now - since) / 2e4);
-          state.territory[id] = now - Math.floor(elapsed * supplyPeriod(target.level));
-        }
-      }
-    }
-    for (const id of resourceBuildings) {
-      const job = state.jobs[id];
-      if (!job) state.jobs[id] = beginBatch(jobSpec(id), now);
-      else if (legacy && job.end <= now) state.jobs[id] = { ...beginBatch(jobSpec(id), now), batches: 1, bank: job.amount };
-    }
-    state.economyVersion = 1;
-  }
-  prepareProduction(Date.now());
-  if (saveAvailable) persist();
-  function troopCap(level = state.levels.town) {
-    return level * 24;
-  }
-  function canAfford(cost) {
-    return Object.entries(cost).every(([id, value]) => state.wallet[id] >= value);
-  }
-  function pay(cost) {
-    for (const [id, value] of Object.entries(cost)) state.wallet[id] -= value;
-  }
-  function jobSpec(id, unitId = "spear", level = state.levels[id]) {
-    var _a;
-    const [, , , type, base, seconds] = buildings[id].job;
-    const stationed = heroes[state.stations[id]];
-    const unit = id === "camp" ? combat2.unitTypes[unitId] : null;
-    const bonus = (stationed == null ? void 0 : stationed.bonus) || 0;
-    const amount = unit ? Math.floor(unit.batch * (1 + (level - 1) * 0.4) * (1 + bonus / 100)) : Math.floor(base * (100 + 40 * (level - 1)) * (100 + bonus) / 1e4);
-    const cost = unit ? { ...unit.cost, food: unit.cost.food + 10 * (level - 1), wood: unit.cost.wood + 5 * (level - 1) } : {};
-    return { type, amount, seconds: (_a = unit == null ? void 0 : unit.seconds) != null ? _a : seconds + 2 * (level - 1), cost };
-  }
-  function complete(message) {
-    var _a;
-    const rewards = [];
-    while ((_a = tasks[state.task]) == null ? void 0 : _a.done(state)) {
-      const [currency, count2] = taskRewards[state.task++];
-      state.wallet[currency] += count2;
-      rewards.push(resources[currency][0] + " +" + count2);
-    }
-    state.log = [message, ...rewards].join(" · ");
-    persist();
-    return state.log;
-  }
-  function production(id, now = Date.now()) {
-    return inventory(state.jobs[id], jobSpec(id), now);
-  }
-  function checkpoint(id, now) {
-    if (resourceBuildings.includes(id)) state.jobs[id] = production(id, now);
-  }
-  function work(id, now = Date.now(), unitId = "spear") {
-    var _a;
-    if (!((_a = buildings[id]) == null ? void 0 : _a.job)) return "";
-    const [start, collect] = buildings[id].job;
-    if (resourceBuildings.includes(id)) {
-      const stock = production(id, now);
-      if (!stock.batches) return "";
-      const delivered = id === "farm" ? state.roadGrain : 0;
-      state.wallet[stock.type] += stock.bank + delivered;
-      if (delivered) state.roadGrain = 0;
-      if (id === "farm") state.harvests += stock.batches;
-      dailyProgress("production", now, stock.batches);
-      state.jobs[id] = stock.batches === storageBatches ? beginBatch(jobSpec(id), now) : { ...stock, bank: 0, batches: 0 };
-      return complete(collect + " · " + stock.batches + " 批 · " + resources[stock.type][0] + " +" + stock.bank + (delivered ? " · 汉中护粮 +" + delivered : ""));
-    }
-    const job = state.jobs[id];
-    if (job) {
-      if (job.end > now) return "";
-      const amount = Math.min(job.amount, troopCap() - state.wallet.troops);
-      const unit = job.unit || "spear";
-      state.wallet.troops += amount;
-      state.units[unit] += amount;
-      state.recruited += amount;
-      dailyProgress("trained", now);
-      delete state.jobs[id];
-      return complete(collect + " · " + combat2.unitTypes[unit].name + " +" + amount);
-    }
-    if (!Object.hasOwn(combat2.unitTypes, unitId)) return "";
-    const spec = jobSpec(id, unitId);
-    return startTraining(unitId, spec, now);
-  }
-  function startTraining(unitId, spec, now) {
-    if (state.jobs.camp || !canAfford(spec.cost)) return "";
-    if (state.wallet.troops >= troopCap()) return "";
-    pay(spec.cost);
-    state.jobs.camp = {
-      type: spec.type,
-      amount: Math.min(spec.amount, troopCap() - state.wallet.troops),
-      end: now + spec.seconds * 1e3,
-      seconds: spec.seconds,
-      unit: unitId
-    };
-    return complete(buildings.camp.job[0] + " · " + combat2.unitTypes[unitId].name + "已开始作业");
-  }
-  function upgrade(id, now = Date.now()) {
-    var _a;
-    const level = state.levels[id];
-    const cost = (_a = buildings[id]) == null ? void 0 : _a.costs[level - 1];
-    if (!cost || !canAfford(cost) || id !== "town" && level >= state.levels.town) return "";
-    pay(cost);
-    checkpoint(id, now);
-    state.levels[id]++;
-    return complete(buildings[id].name + "升至 " + (level + 1) + " 级");
-  }
-  function reconcile(now = clockNow()) {
-    const gained = accrue(state.recruit, now);
-    const changed = refreshDay(state.recruit, now);
-    state.wallet.elite += gained;
-    if (gained || changed) persist();
-    return Boolean(gained || changed);
-  }
-  function dailyProgress(kind, now, count2 = 1) {
-    refreshDay(state.recruit, now);
-    const day = state.recruit.daily;
-    if (kind === "production") day.production += count2;
-    else day[kind] = true;
-    if (day.production >= 2 && !day.paidProduction) {
-      day.paidProduction = true;
-      state.wallet.orders += 2;
-    }
-    if (day.trained && day.fought && !day.paidTraining) {
-      day.paidTraining = true;
-      state.wallet.elite++;
-    }
-  }
-  function draw(pool = "normal", count2 = 1, random = Math.random) {
-    reconcile();
-    if (!["normal", "elite"].includes(pool) || ![1, 10].includes(count2)) return "";
-    const key2 = pool === "normal" ? "orders" : "elite";
-    if (state.wallet[key2] < count2) return "";
-    state.wallet[key2] -= count2;
-    const results = [];
-    for (let i = 0; i < count2; i++) {
-      const index = roll(state.recruit, pool, random);
-      const duplicate = state.owned.includes(index);
-      const result = { index, duplicate };
-      if (duplicate) {
-        const progress = heroRecord(index);
-        result.shards = Math.min(shardsPerCopy, remainingShards(progress.stars, progress.shards));
-        progress.shards += result.shards;
-        state.heroProgress[index] = progress;
-        const cloth = { 常备: 1, 精英: 4, 名将: 12 }[heroes[index].grade];
-        result.cloth = cloth * (result.shards ? 1 : 2);
-        state.wallet.food += 45;
-        state.recruit.cloth += result.cloth;
-      } else state.owned.push(index);
-      results.push(result);
-    }
-    state.recruit.results = results;
-    state.lastDraw = results.at(-1);
-    state.draws += count2;
-    return complete(results.length === 1 ? heroes[state.lastDraw.index].name + (state.lastDraw.duplicate ? " · 重复转化" : "前来投效") : "十次招募完成");
-  }
-  function exchange(item, index, currency) {
-    const r = state.recruit, hero = heroes[index];
-    if (!["credit", "seals", "cloth"].includes(currency)) return "";
-    if (item === "tickets" && currency === "credit" && r.credit >= 6) {
-      r.credit -= 6;
-      state.wallet.elite += 6;
-      return complete("试玩兑换 · 精英券 +6");
-    }
-    if (item === "officer" && hero && !state.owned.includes(index)) {
-      const cost = currency === "credit" ? 18 : currency === "seals" ? 120 : Infinity;
-      if (r[currency] < cost) return "";
-      r[currency] -= cost;
-      state.owned.push(index);
-      return complete(hero.name + "应邀入城");
-    }
-    if (item === "skin" && hero && state.owned.includes(index)) {
-      const id = "skin-" + hero.asset;
-      if (r.cosmetics.includes(id)) {
-        r.equipped[id] = r.equipped[id] ? "" : "active";
-        return complete("已切换武将配色");
-      }
-      const cost = currency === "credit" ? 12 : currency === "cloth" ? 90 : Infinity;
-      if (r[currency] < cost) return "";
-      r[currency] -= cost;
-      r.cosmetics.push(id);
-      r.equipped[id] = "active";
-      return complete("已装备 · 金绶");
-    }
-    if (item === "flag" && hero && currency === "cloth") {
-      const id = "flag-" + hero.faction;
-      if (!r.cosmetics.includes(id)) {
-        if (r.cloth < 30) return "";
-        r.cloth -= 30;
-        r.cosmetics.push(id);
-      }
-      r.equipped.banner = r.equipped.banner === hero.faction ? "" : hero.faction;
-      return complete("已切换城池旗面");
-    }
-    return "";
-  }
-  const heroRecord = (index) => ({ level: 1, xp: 0, skill: 1, weapon: 0, stars: 1, shards: 0, ...state.heroProgress[index] });
-  const expeditionSlots = 5;
-  function orderedOfficers() {
-    return [...state.owned].sort((a, b) => {
-      const first = heroRecord(a), second = heroRecord(b);
-      return second.level - first.level || second.stars - first.stars || second.xp - first.xp || a - b;
-    });
-  }
-  function validExpeditionTeam(ids) {
-    return Array.isArray(ids) && ids.length === 3 && new Set(ids).size === 3 && ids.every((id) => Number.isInteger(id) && state.owned.includes(id));
-  }
-  function expeditionTeams() {
-    return Array.from({ length: expeditionSlots }, (_, slot) => {
-      var _a;
-      return (_a = state.expeditionTeams) == null ? void 0 : _a[slot];
-    }).map((ids) => validExpeditionTeam(ids) ? ids.slice() : null);
-  }
-  function saveExpeditionTeam(slot, ids) {
-    if (!Number.isInteger(slot) || slot < 0 || slot >= expeditionSlots || !(Array.isArray(ids) && (!ids.length || validExpeditionTeam(ids)))) return "";
-    if (!state.expeditionTeams) state.expeditionTeams = {};
-    if (ids.length) state.expeditionTeams[slot] = ids.slice();
-    else delete state.expeditionTeams[slot];
-    persist();
-    return "出征队伍 " + (slot + 1) + (ids.length ? "已保存" : "已清空");
-  }
-  function seatCapacity(level, seat) {
-    return (seat ? 16 : 32) + (level - 1) * (seat ? 5 : 8);
-  }
-  function officerGrowth(index) {
-    const record = heroRecord(index), level = record.level, hero = heroes[index];
-    const nextSkill = hero.skills.find((skill) => skill.unlock > level);
-    const current = seatCapacity(level, 0), deputy = seatCapacity(level, 1), step = development(index, "level");
-    const threshold = step ? level * 20 : 0, missing = Math.max(0, threshold - record.xp);
-    return {
-      level,
-      xp: record.xp,
-      threshold,
-      ready: !!step && !step.requirement,
-      progress: step ? "战功 " + record.xp + " / " + threshold + " · " + (missing ? "还差 " + missing + " 战功" : "可晋级") : "已达 10 级",
-      capacity: step ? "晋级后主将可领 " + current + " → " + seatCapacity(level + 1, 0) + " 人，副将可领 " + deputy + " → " + seatCapacity(level + 1, 1) + " 人" : "主将可领 " + current + " 人，副将可领 " + deputy + " 人",
-      unlock: nextSkill ? nextSkill.unlock + " 级习得「" + nextSkill.name + "」" : "已习得全部等级技能"
-    };
-  }
-  function commandGrowth(ids) {
-    return ids.map((id, seat) => {
-      const { level, xp } = heroRecord(id);
-      if (level >= 10) return heroes[id].name + "已满级";
-      const gain = seatCapacity(level + 1, seat) - seatCapacity(level, seat);
-      return heroes[id].name + "升到 " + (level + 1) + " 级可多领 " + gain + " 人（" + (xp >= level * 20 ? "可晋级" : "还差 " + (level * 20 - xp) + " 战功") + "）";
-    }).join("；");
-  }
-  function commandLimit(ids) {
-    if (!ids.length) return 16;
-    return ids.reduce((n, id, seat) => n + seatCapacity(heroRecord(id).level, seat), 0);
-  }
-  function commandText(ids) {
-    return (ids.length ? ids.map((id, i) => heroes[id].name + " Lv." + heroRecord(id).level + "（" + (i ? "副" : "主") + "）").join("、") : "守备队") + " · 可领 " + commandLimit(ids) + " 人";
-  }
-  function addExperience(index, amount) {
-    const progress = heroRecord(index);
-    progress.xp += amount;
-    state.heroProgress[index] = progress;
-  }
-  function development(index, action) {
-    const { level, xp, skill, weapon, stars, shards } = heroRecord(index);
-    if (action === "star") {
-      if (stars >= maxStars) return null;
-      const need = starCosts[stars - 1];
-      return { requirement: shards >= need ? "" : "还需 " + (need - shards) + " 枚专属碎片", cost: {}, need };
-    }
-    if (action === "level") return level >= 10 ? null : { requirement: xp >= level * 20 ? "" : "需要 " + level * 20 + " 战功", cost: {} };
-    if (action === "skill") return skill >= 3 ? null : { requirement: level >= skill * 2 ? "" : "需要武将 " + skill * 2 + " 级", cost: { wood: 30 * skill, stone: 25 * skill } };
-    if (action === "forge") return weapon >= 3 ? null : { requirement: level >= (weapon === 0 ? 1 : weapon * 2) ? "" : "需要武将 " + weapon * 2 + " 级", cost: { wood: 30 + weapon * 30, stone: 25 + weapon * 25 } };
-    return null;
-  }
-  function develop(index, action) {
-    if (!state.owned.includes(index)) return "";
-    const step = development(index, action);
-    if (!step || step.requirement || !canAfford(step.cost)) return "";
-    pay(step.cost);
-    const progress = heroRecord(index);
-    const actions = {
-      star: () => {
-        progress.shards -= step.need;
-        return "升至 " + ++progress.stars + " 星";
-      },
-      level: () => {
-        progress.xp -= progress.level * 20;
-        return "升至 " + ++progress.level + " 级";
-      },
-      skill: () => heroes[index].skills[0].name + "升至 " + ++progress.skill + " 级",
-      forge: () => heroes[index].weapon + "锻造并装备至 " + ++progress.weapon + " 阶"
-    };
-    const result = actions[action]();
-    state.heroProgress[index] = progress;
-    return complete(heroes[index].name + " · " + result);
-  }
-  function commandProfile(index) {
-    if (!state.owned.includes(index)) return null;
-    const progress = heroRecord(index);
-    const profile = officerProfile(index, progress, Boolean(state.recruit.equipped["skin-" + heroes[index].asset]));
-    const relic2 = worn(state, index);
-    if (relic2) profile.relic = { ...relic2 };
-    return profile;
-  }
-  function station(index, now = Date.now()) {
-    const hero = heroes[index];
-    if (!hero || !state.owned.includes(index)) return "";
-    checkpoint(hero.station, now);
-    if (state.stations[hero.station] === index) {
-      delete state.stations[hero.station];
-      return complete(hero.name + "已离开" + buildings[hero.station].name);
-    }
-    state.stations[hero.station] = index;
-    return complete(hero.name + "已派驻" + buildings[hero.station].name);
-  }
-  function controlled(region) {
-    return Object.keys(state.territory).filter((id) => {
-      var _a;
-      return !region || ((_a = combat2.targets[id]) == null ? void 0 : _a.region) === region;
-    }).length;
-  }
-  function regionalPact(region) {
-    var _a;
-    const choice = (_a = regionalEvents[region]) == null ? void 0 : _a.choices[state.regionChoices[region]];
-    return choice ? { name: choice.name, ...choice.effect } : null;
-  }
-  function chooseRegionPact(region, choiceId) {
-    if (!Object.hasOwn(regionalEvents, region)) return "";
-    const event2 = regionalEvents[region];
-    if (state.regionChoices[region] || !controlled(region) || !Object.hasOwn(event2.choices, choiceId)) return "";
-    const choice = event2.choices[choiceId];
-    if (!canAfford(choice.cost)) return "";
-    pay(choice.cost);
-    state.regionChoices[region] = choiceId;
-    return complete(event2.name + " · " + choice.name + " · " + choice.description);
-  }
-  function journeySave(message) {
-    if (message) {
-      state.log = message;
-      persist();
-    }
-    return message;
-  }
-  function startJourney(id, formation, army, team, now = clockNow()) {
-    return journeySave(challenge(game, combat2, id, formation, army, team, now));
-  }
-  function journeyOrder(cmd, now = clockNow()) {
-    return journeySave(orderJourney(game, cmd, now));
-  }
-  function wearRelic(id, key2) {
-    return journeySave(equipRelic(game, id, key2));
-  }
-  function eastWeek(now = clockNow()) {
-    return weeklyState(state, now);
-  }
-  function weeklyFight(week, id, formation, army, team, now = clockNow(), grid = false) {
-    if (eastWeek(now).start !== week) return "本周战役已轮换，请重新选择关卡";
-    return applyWeekly(runWeekly(game, combat2, id, formation, army, team, now, grid));
-  }
-  function weeklyGrid(week, id, formation, army, team, now = clockNow()) {
-    return weeklyFight(week, id, formation, army, team, now, true);
-  }
-  function weeklyOrder(cmd, now = clockNow()) {
-    const result = orderWeekly(game, cmd, now);
-    return result ? applyWeekly(result) : "军令过期，请核对本周战役进度";
-  }
-  function applyWeekly(round) {
-    if (round == null ? void 0 : round.battle) {
-      persist();
-      return "九宫 · " + round.battle.practice.name + " · 第 " + (round.battle.rounds.length + 1) + " 回合";
-    }
-    if (!round) return "请核对关卡、统兵上限与 48 人编制";
-    const reward = Object.entries(round.reward);
-    for (const [type, amount] of reward) state.wallet[type] += amount;
-    const message = "周战役 · " + combat2.outcomes[round.report.outcome] + (reward.length ? " · 本周首胜 " + reward.map(([type, amount]) => resources[type][0] + " +" + amount).join("、") : "");
-    state.log = message;
-    persist();
-    return message;
-  }
-  function expeditionGoals() {
-    const lands2 = controlled();
-    const pacts = Object.keys(state.regionChoices).length;
-    const campaigns = Object.keys(state.campaign).length;
-    const regions = Object.keys(combat2.regions).filter((region) => controlled(region) > 0).length;
-    return [
-      { id: "foothold", name: "站稳脚跟", steps: [["资源地", lands2, 3], ["地方约定", pacts, 1]], reward: { elite: 1, wood: 45 } },
-      { id: "three-routes", name: "三路进军", steps: [["有占领地的战区", regions, 3], ["战役告捷", campaigns, 1]], reward: { elite: 2, food: 100 } },
-      { id: "victory", name: "三线告捷", steps: [["战役告捷", campaigns, 3], ["地方约定", pacts, 3]], reward: { elite: 3, stone: 150 } }
-    ].map((goal) => ({ ...goal, ready: goal.steps.every(([, count2, need]) => count2 >= need), claimed: Boolean(state.expeditionClaims[goal.id]) }));
-  }
-  function claimExpedition(id) {
-    const goal = expeditionGoals().find((item) => item.id === id);
-    if (!(goal == null ? void 0 : goal.ready) || goal.claimed) return "";
-    state.expeditionClaims[id] = true;
-    const grant = Object.entries(goal.reward);
-    for (const [resource, amount] of grant) state.wallet[resource] += amount;
-    return complete(goal.name + " · " + grant.map(([resource, amount]) => resources[resource][0] + " +" + amount).join(" · "));
-  }
-  function supplyYield(target) {
-    var _a;
-    const foodBonus = target.land === "food" ? ((_a = regionalPact(target.region)) == null ? void 0 : _a.foodYield) || 0 : 0;
-    return Math.floor(target.yield * (1 + foodBonus));
-  }
-  function frontPlan(now = Date.now()) {
-    return frontierPlan(game, combat2, now);
-  }
-  function frontPreference(key2) {
-    if (key2 === "hide" || key2 === "show") state.frontCollapsed = key2 === "hide";
-    else if (Object.hasOwn(combat2.regions, key2)) state.frontRegion = key2;
-    else return "";
-    persist();
-    return "进军面板已更新";
-  }
-  function crossingOrder(order) {
-    const step = crossingBrief(state).step;
-    if (step === "scout" && order === "scout") state.crossing = { route: null, cleared: false };
-    else if (step === "choose" && Object.hasOwn(crossingRoutes, order)) state.crossing.route = order;
-    else return "";
-    persist();
-    return order === "scout" ? "斥候回报已至" : "江东军令已定";
-  }
-  function campaignTarget(id) {
-    return crossingTarget(state, id, combat2.targets[id]);
-  }
-  function militaryNews(scope, now = clockNow()) {
-    return currentNews(state, scope, now);
-  }
-  function resolveNews(id, slot, choice, now = clockNow()) {
-    const event2 = militaryNews("town", now);
-    if (!event2 || event2.id !== id || event2.slot !== slot) return "军情已轮换，请查看最新消息";
-    if (event2.resolved) return "本轮军情已处理";
-    if (!Object.hasOwn(event2.choices, choice)) return "";
-    const action = event2.choices[choice];
-    if (!canAfford(action.cost)) return "仓库资源不足";
-    pay(action.cost);
-    for (const [key2, amount] of Object.entries(action.reward)) state.wallet[key2] += amount;
-    state.newsResolved.town = slot;
-    return complete(event2.title + " · " + action.label + " · " + Object.entries(action.reward).map(([key2, n]) => resources[key2][0] + " +" + n).join("、"));
-  }
-  function campaignLock(id, now = clockNow()) {
-    const target = combat2.targets[id];
-    if (target == null ? void 0 : target.news) {
-      const event2 = militaryNews("field", now);
-      if ((event2 == null ? void 0 : event2.target) !== id) return "该军情已结束，等待下次敌粮过境。";
-      if (event2.resolved) return "本轮截粮已出征。";
-    }
-    if (target == null ? void 0 : target.road) {
-      const gate = districts[target.region].gate;
-      if (!state.campaign[gate]) return "先攻下" + combat2.targets[gate].name + "，方可调度本区军情。";
-      return lastOrder(state, target.region) >= roadDay(now) ? "本区今日军令已用。" : "";
-    }
-    if (!(target == null ? void 0 : target.campaign)) return "";
-    if (state.campaign[id]) return "该战役已告捷。";
-    if (state.levels.town < gateRequirements.town || controlled(target.region) < gateRequirements.lands) return "需要 2 级主城，并占领本战区至少两块资源地。";
-    return "";
-  }
-  function supply(now = Date.now(), claim = false) {
-    const haul = {};
-    for (const [id, since] of Object.entries(state.territory)) {
-      const target = combat2.targets[id];
-      if (!(target == null ? void 0 : target.yield)) continue;
-      const period = supplyPeriod(target.level);
-      const periods = Math.floor((now - since) / period);
-      if (periods < 1) continue;
-      const quantity = Math.min(storageBatches, periods) * supplyYield(target);
-      haul[target.land] = (haul[target.land] || 0) + quantity;
-      if (claim) state.territory[id] = periods >= storageBatches ? now : since + periods * period;
-    }
-    const freight2 = crossingFreight(state.crossing, now, claim);
-    if (freight2) haul.food = (haul.food || 0) + freight2;
-    return haul;
-  }
-  function collectSupply(now = Date.now()) {
-    const haul = Object.entries(supply(now, true));
-    if (!haul.length) return "";
-    for (const [id, quantity] of haul) state.wallet[id] += quantity;
-    return complete("领取领地产出 · " + haul.map(([id, quantity]) => resources[id][0] + " +" + quantity).join(" · "));
-  }
-  function guideStep(now = Date.now()) {
-    return firstMarch(game, combat2, now);
-  }
-  function guideAct(expected, now = Date.now(), random = Math.random) {
-    const step = guideStep(now);
-    if (!step || step.waiting || expected !== step.code) return "";
-    if (expected === "recruit") return draw("normal", 1, random);
-    if (expected === "dispatch") return deploy("bandits", "wedge", step.total, now, random, step.army, step.team);
-    const [action, id] = expected.split("-");
-    if (action === "gather") return work(id, now);
-    if (action === "train" || action === "collect") return work("camp", now, id);
-    return "";
-  }
-  function finishGuide() {
-    if (state.guideDone) return;
-    state.guideDone = true;
-    persist();
-    return "首战指引已结束";
-  }
-  function showRecovery(visible2) {
-    var _a, _b;
-    const report2 = state.reports[0];
-    state.recoveryHiddenFor = visible2 ? null : (_b = (_a = report2 == null ? void 0 : report2.start) != null ? _a : report2 == null ? void 0 : report2.end) != null ? _b : 0;
-    persist();
-  }
-  function cavalryHeavy(report2) {
-    var _a;
-    return Boolean((report2 == null ? void 0 : report2.count) && ((_a = report2.army) == null ? void 0 : _a.horse) * 2 >= report2.count);
-  }
-  function scoutRoute(id) {
-    const route2 = convoyRoute(id, state.bridge, state.ridgeCavalry);
-    return route2 ? { ...route2, battlefield: siteBattlefield("convoy-" + id) } : null;
-  }
-  function convoyUnlocked() {
-    return state.levels.town >= 2 && Object.hasOwn(state.territory, convoySite);
-  }
-  function chooseBridge(choice) {
-    if (state.bridge !== "pending" || !["repair", "detour"].includes(choice)) return "";
-    if (choice === "repair") {
-      if (state.wallet.wood < 25) return "";
-      state.wallet.wood -= 25;
-    }
-    state.bridge = choice;
-    return complete(choice === "repair" ? "木桥已修复 · 下次沿谷去程 12 秒" : "山民领路 · 下次沿谷仅有 6 名守军");
-  }
-  function startConvoy(routeId, formation, count2, now = Date.now(), random = Math.random, army = combat2.spearRoster(count2), commanderId = null) {
-    const route2 = scoutRoute(routeId);
-    if (!route2 || !convoyUnlocked() || state.wallet.food < freight.deposit || count2 < freight.min || count2 > freight.max) return "";
-    return dispatch(convoySite, formation, count2, now, random, army, commanderId, route2);
-  }
-  function deploy(targetId, formation, count2, now = Date.now(), random = Math.random, army = combat2.spearRoster(count2), commanderId = null, order = null) {
-    return dispatch(targetId, formation, count2, now, random, army, commanderId, null, order);
-  }
-  function savePreparation(formation, weights, preferred) {
-    if (!Object.hasOwn(combat2.formations, formation) || !weights || !Array.isArray(preferred) || preferred.length > 3 || combat2.unitIds.some((k) => !Number.isSafeInteger(weights[k]) || weights[k] < 0 || weights[k] > 1e4) || !combat2.total(weights)) return "";
-    const team = selectPreparationTeam(game, preferred), count2 = Math.min(commandLimit(team), troopCap());
-    state.preparation = { id: ++state.preparationSerial, target: "huochuan", weights: Object.fromEntries(combat2.unitIds.map((k) => [k, weights[k]])), formation, team, army: plannedArmy(combat2, weights, count2) };
-    persist();
-    return "横江备战草案已保存";
-  }
-  function choosePreparationTeam(id, slot) {
-    const d = state.preparation, team = expeditionTeams()[slot];
-    if (!d || d.id !== id || !team) return "";
-    const count2 = Math.min(combat2.total(d.army), commandLimit(team), troopCap());
-    d.team = team;
-    d.expeditionSlot = slot;
-    if (count2 !== combat2.total(d.army)) d.army = plannedArmy(combat2, d.weights, count2);
-    d.id = ++state.preparationSerial;
-    persist();
-    return "横江备战已改用队伍 " + (slot + 1);
-  }
-  function assignedPreparationTeam() {
-    const d = state.preparation, saved = expeditionTeams()[d == null ? void 0 : d.expeditionSlot];
-    return Boolean(saved && d.team.every((id, i) => id === saved[i]) && d.team.length === 3);
-  }
-  function adjustPreparation(id, action) {
-    const d = state.preparation;
-    if (!d || d.id !== id) return "";
-    if (action === "discard") {
-      state.preparation = null;
-      persist();
-      return "已撤下横江草案";
-    }
-    if (action !== "stock") return "";
-    const next = availableArmy(combat2, d, state.units);
-    if (!next) return "现兵不足以组成该打法的队伍";
-    d.army = next;
-    d.id = ++state.preparationSerial;
-    persist();
-    return "已按现兵重配，请核对后出征";
-  }
-  function preparationBatch(unit) {
-    const d = state.preparation;
-    if (!d || !Object.hasOwn(combat2.unitTypes, unit)) return null;
-    const spec = jobSpec("camp", unit);
-    const amount = Math.min(spec.amount, d.army[unit] - state.units[unit], troopCap() - state.wallet.troops);
-    if (amount <= 0) return null;
-    const portion = amount / spec.amount;
-    return { ...spec, amount, seconds: Math.max(1, Math.ceil(spec.seconds * portion)), cost: Object.fromEntries(Object.entries(spec.cost).map(([k, v]) => [k, Math.ceil(v * portion)])) };
-  }
-  function trainPreparation(id, unit, now = Date.now()) {
-    var _a;
-    if (((_a = state.preparation) == null ? void 0 : _a.id) !== id || state.jobs.camp) return "";
-    const spec = preparationBatch(unit);
-    return spec ? startTraining(unit, spec, now) : "";
-  }
-  function collectPreparation(id, end, now = Date.now()) {
-    const job = state.jobs.camp;
-    if (!state.preparation || state.preparation.id !== id || !job || job.end !== end || job.end > now) return "";
-    return work("camp", now, job.unit);
-  }
-  function confirmPreparation(id, now = Date.now(), random = Math.random) {
-    const d = state.preparation;
-    if (!d || d.id !== id || !preparationStatus(game, combat2).ready) return "";
-    return dispatch(d.target, d.formation, combat2.total(d.army), now, random, d.army, d.team, null, null, id);
-  }
-  function marchGrid(targetId, formation, army, ids, order, now = clockNow()) {
-    if (!Object.hasOwn(combat2.targets, targetId) || !acceptsGrid(combat2.targets[targetId]) || !army || !validExpeditionTeam(ids) || !expeditionTeams().some((t) => t && t.every((id, i) => id === ids[i]))) return "";
-    return dispatch(targetId, formation, combat2.total(army), now, null, army, ids, null, order, null, true);
-  }
-  function issueGrid(command2, now = clockNow()) {
-    const m = state.mission;
-    if (!resolveGrid(m, command2, now)) return "";
-    persist();
-    return m.outcome ? "战局已定，等待归营" : "第 " + m.rounds.length + " 回合已记录";
-  }
-  function dispatch(targetId, formation, count2, now, random, army, commanderId, route2, order = null, preparedId = null, grid = false) {
-    var _a, _b;
-    if (state.mission || ((_a = state.hunt) == null ? void 0 : _a.active) || !Object.hasOwn(combat2.targets, targetId) || combat2.targets[targetId].archived || campaignLock(targetId, now) || !Object.hasOwn(combat2.formations, formation) || !Number.isInteger(count2) || count2 < combat2.MIN_TROOPS || count2 > state.wallet.troops) return "";
-    if (combat2.total(army) !== count2 || combat2.unitIds.some((id) => !Number.isInteger(army[id]) || army[id] < 0 || army[id] > state.units[id])) return "";
-    const ids = Array.isArray(commanderId) ? commanderId : commanderId === null ? [] : [commanderId];
-    if (ids.length > 3 || new Set(ids).size !== ids.length || ids.some((id) => !state.owned.includes(id))) return "";
-    if (Object.hasOwn(shudaoSites, targetId)) {
-      const blocked = departureBlock(targetId, personalSlots(state), now, shudaoSites[targetId].march);
-      if (blocked) return blocked;
-    }
-    const site = campaignTarget(targetId);
-    if (site.road === "relief" && !ids.length) return "";
-    if (count2 > commandLimit(ids)) return "";
-    const team = ids.map(commandProfile);
-    const commander = team[0];
-    const bonus = Object.keys(state.campaign).length * 0.05, pact = regionalPact(site.region), target = route2 || orderedTarget(site, order);
-    state.mission = grid ? campaignGrid(combat2, targetId, target, formation, army, team, now, bonus, pact) : combat2.create(count2, formation, targetId, now, random, bonus, army, team, pact, target);
-    if (site.news) {
-      const event2 = militaryNews("field", now);
-      state.mission.news = { id: event2.id, slot: event2.slot };
-      state.newsResolved.field = event2.slot;
-    }
-    const chapter = crossingBrief(state);
-    if (chapter.target === targetId) state.mission.crossing = { route: state.crossing.route, stage: chapter.step };
-    if (preparedId !== null && ((_b = state.preparation) == null ? void 0 : _b.id) === preparedId) state.preparation = null;
-    if (site.veteran === "sanying") state.mission.order = orderedTarget(site, order).order;
-    if (site.road) {
-      if (site.region === "west") state.roadDay = roadDay(now);
-      else state.waterDays[site.region] = roadDay(now);
-      state.mission.road = roadReceipt(site, army, state.mission.outcome === "win", formation);
-    }
-    if (route2) {
-      const mission = state.mission;
-      state.wallet.food -= freight.deposit;
-      const refund = returnedGrain(mission.outcome);
-      mission.convoy = { id: "shudao-" + ++state.convoyTrips, route: route2.id, name: route2.name, effect: route2.effect, deposit: freight.deposit, refund };
-      mission.loot.food = refund;
-      if (route2.effect) state.bridge = "spent";
-      return complete(route2.name + " · 押粮 " + freight.deposit + "，护卫 " + count2 + " 人已出发");
-    }
-    return complete(((commander == null ? void 0 : commander.name) || "青川城") + "率 " + count2 + " 名士兵，正前往" + combat2.targets[targetId].name);
-  }
-  function settleBattle(now = Date.now()) {
-    var _a, _b, _c, _d, _e, _f;
-    const mission = state.mission;
-    if ((mission == null ? void 0 : mission.grid) && !mission.outcome && now >= mission.battleEnd) {
-      if (!resolveGrid(mission, null, now, true)) return "";
-      persist();
-    }
-    if (!mission || now < mission.end || !mission.outcome) return "";
-    const losses = mission.count - mission.player;
-    if (mission.army) {
-      for (const id of combat2.unitIds) state.units[id] -= mission.army[id] - mission.playerUnits[id];
-    } else state.units.spear -= losses;
-    const target = combat2.targets[mission.targetId];
-    let conquest = "";
-    if (!mission.convoy && mission.outcome === "win" && target.yield && !Object.hasOwn(state.territory, mission.targetId)) {
-      state.territory[mission.targetId] = mission.end;
-      mission.conquest = "已占领";
-      conquest = " · 资源地已占领";
-    }
-    if (!mission.convoy && mission.outcome === "win" && target.campaign) {
-      state.campaign[mission.targetId] = true;
-      mission.conquest = "战区告捷";
-      conquest = " · 全军攻击 +5%";
-    }
-    if (target.firstTickets && mission.outcome === "win" && !state.eliteVictories[mission.targetId]) {
-      state.eliteVictories[mission.targetId] = true;
-      mission.loot.elite = (mission.loot.elite || 0) + target.firstTickets;
-      mission.conquest = target.veteran === "sanying" ? "首胜 · 濡须破阵" : "精英首胜";
-      conquest += " · " + mission.conquest;
-    }
-    if (((_a = mission.crossing) == null ? void 0 : _a.stage) === "final" && mission.outcome === "win" && ((_b = state.crossing) == null ? void 0 : _b.route) === mission.crossing.route && !state.crossing.cleared) {
-      state.crossing.cleared = true;
-      state.crossing.collected = mission.end;
-      conquest += " · 横江粮船恢复通航";
-    }
-    state.wallet.troops -= losses;
-    if (mission.road) {
-      state.roadGrain += mission.road.grain;
-      conquest += " · " + roadResult(mission);
-    }
-    if (mission.commander) {
-      const base = (mission.outcome === "win" ? 22 : 10) + (target.level || 0) * 3 + (target.campaign ? 10 : 0) + (((_c = mission.pact) == null ? void 0 : _c.xp) || 0);
-      const team = ((_d = mission.team) == null ? void 0 : _d.length) ? mission.team : [mission.commander];
-      mission.awards = team.map((h, i) => {
-        var _a2;
-        return { index: h.index, name: h.name, xp: (i ? Math.floor(base / 2) : base) + (((_a2 = mission.road) == null ? void 0 : _a2.merit) || 0) };
-      });
-      mission.xp = mission.awards[0].xp;
-      for (const h of mission.awards) addExperience(h.index, h.xp);
-    }
-    for (const [id, amount] of Object.entries(mission.loot)) state.wallet[id] += amount;
-    if (((_e = mission.convoy) == null ? void 0 : _e.route) === "ridge") state.ridgeCavalry = cavalryHeavy(mission);
-    if (mission.convoy && mission.outcome === "win" && state.bridge === "quiet") {
-      state.bridge = "pending";
-      conquest += " · 山雨断栈，请至汉中驿站议事";
-    }
-    dailyProgress("fought", now);
-    state.reports = [mission, ...state.reports].slice(0, 12);
-    state.mission = null;
-    return complete((((_f = mission.convoy) == null ? void 0 : _f.name) || target.name) + " · " + combat2.outcomes[mission.outcome] + " · " + (mission.player ? "归营 " + mission.player + " 人" : "队伍已全军覆没") + conquest + (mission.commander ? " · " + mission.commander.name + "战功 +" + mission.xp : "") + " · 战报已存档");
-  }
-  const game = { startJourney, journeyOrder, wearRelic, marchGrid, issueGrid, weeklyGrid, weeklyOrder, orderedOfficers, expeditionTeams, saveExpeditionTeam, choosePreparationTeam, assignedPreparationTeam, militaryNews, resolveNews, eastWeek, weeklyFight, officerGrowth, commandGrowth, campaignTarget, crossingOrder, collectPreparation, savePreparation, adjustPreparation, confirmPreparation, trainPreparation, preparationBatch, commandLimit, commandText, production, supplyPeriod, scoutRoute, convoyUnlocked, startConvoy, chooseBridge, restore, clockNow, exchange, reconcile, probabilities, alliance, resources, buildings, maxBuildingLevel, heroes, tasks, state, canAfford, jobSpec, troopCap, work, upgrade, draw, station, heroRecord, development, develop, commandProfile, guideStep, guideAct, finishGuide, showRecovery, deploy, settleBattle, controlled, regionalEvents, regionalPact, chooseRegionPact, frontPreference, frontPlan, expeditionGoals, claimExpedition, campaignLock, supplyYield, supply, collectSupply, get saveAvailable() {
-    return saveAvailable;
-  } };
-  if (publish) globalThis.Sanguo = game;
-  return game;
-}
-function initBattle() {
+function initBattle(large = false) {
   const ROUND_MS = 1150;
   const RETURN_MS = 3500;
-  const MIN_TROOPS = 6;
+  const MIN_TROOPS = large ? 300 : 6;
   const CRIT_MULTIPLIER = 1.55;
   const formations2 = {
     wedge: { name: "锋矢阵", sign: "▲", beats: "crane", desc: "集中冲锋，克雁行" },
@@ -3125,7 +2392,993 @@ function initBattle() {
     };
   }
   const outcomes = { win: "胜利", loss: "失利", draw: "平局" };
-  globalThis.SanguoBattle = { reportTarget, roundFormation, formations: formations2, targets: targets2, landTypes, regions, mapBounds, overviewLabels, unitTypes, unitIds: unitIds2, total, spearRoster, defendingArmy, openingStrength, victoryLoot, create, progress, battleTimeline, outcomes, MIN_TROOPS, ROUND_MS };
+  if (large) musterTargets(targets2, apportion);
+  const battle = { large, apportion, reportTarget, roundFormation, formations: formations2, targets: targets2, landTypes, regions, mapBounds, overviewLabels, unitTypes, unitIds: unitIds2, total, spearRoster, defendingArmy, openingStrength, victoryLoot, create, progress, battleTimeline, outcomes, MIN_TROOPS, ROUND_MS };
+  if (!large) globalThis.SanguoBattle = battle;
+  return battle;
+}
+function initGame(storage = { read: readSave, write: writeSave }, publish = true, freshArmy = false) {
+  const resources = {
+    food: ["粮草", "wheat"],
+    wood: ["木材", "wood"],
+    stone: ["石料", "stone"],
+    orders: ["普通券", "ticket"],
+    elite: ["精英券", "ticket"],
+    troops: ["兵力", "flag"]
+  };
+  const buildings = {
+    town: { name: "主城", icon: "town", pos: [55, 48], desc: "统领各处设施。主城升级后，可扩建其他设施，并提高兵力上限。", costs: [{ wood: 75, stone: 55 }, { food: 125, wood: 170, stone: 125 }] },
+    farm: { name: "农田", icon: "wheat", pos: [30, 70], desc: "农田自动耕作，成熟的粮草可手动收割。", costs: [{ wood: 45, stone: 25 }, { wood: 90, stone: 55 }], job: ["播种", "收割", "作物生长中", "food", 75, 7] },
+    forest: { name: "林场", icon: "wood", pos: [27, 34], desc: "役夫自动伐木，手动收取木材后可用于扩建。", costs: [{ food: 45, stone: 25 }, { food: 85, stone: 55 }], job: ["派工伐木", "领取木材", "伐木中", "wood", 60, 6] },
+    quarry: { name: "采石场", icon: "stone", pos: [80, 31], desc: "石匠自动采石，手动收取石料后可用于扩建。", costs: [{ food: 45, wood: 35 }, { food: 85, wood: 65 }], job: ["派工采石", "领取石料", "采石中", "stone", 45, 6] },
+    camp: { name: "军营", icon: "flag", pos: [80, 69], desc: "消耗粮草和木材训练士兵，待训练完成后点兵入伍。", costs: [{ wood: 55, stone: 35 }, { wood: 110, stone: 75 }], job: ["训练士兵", "点兵入伍", "练兵中", "troops", 8, 8] }
+  };
+  const expansionFactors = [1.45, 2, 2.7, 3.5, 4.5, 5.7, 7];
+  for (const building of Object.values(buildings)) {
+    const base = building.costs[1];
+    for (const factor of expansionFactors) {
+      building.costs.push(Object.fromEntries(Object.entries(base).map(([id, price]) => [id, 5 * Math.round(price * factor / 5)])));
+    }
+  }
+  const maxBuildingLevel = buildings.town.costs.length + 1;
+  const heroes = officers;
+  const tasks = [
+    { name: "开垦屯田", description: "在农田完成一次收割", reward: "普通券 ×1", done: (s) => s.harvests >= 1 },
+    { name: "扩建青川", description: "将主城升至 2 级", reward: "精英券 ×1", done: (s) => s.levels.town >= 2 },
+    { name: "点兵成军", description: "军中累计入伍 16 名士兵", reward: "普通券 ×2", done: (s) => s.recruited >= 16 },
+    { name: "城池初成", description: "将主城升至 3 级", reward: "精英券 ×2", done: (s) => s.levels.town >= 3 }
+  ];
+  const taskRewards = [["orders", 1], ["elite", 1], ["orders", 2], ["elite", 2]];
+  const regionalEvents = {
+    west: { name: "蜀道乡勇", title: "栈道还是乡勇", story: "山民愿为青川效力。可以出资修复栈道，也可以请乡勇轮值护送。", choices: {
+      roads: { name: "共修栈道", description: "本战区去程时间缩短 30%。", cost: { wood: 45, stone: 30 }, effect: { travel: 0.3 } },
+      patrol: { name: "请乡勇护军", description: "本战区每回合我方伤亡减少 10%。", cost: {}, effect: { guard: 0.1 } }
+    } },
+    central: { name: "荆州乡绅", title: "兴修水渠", story: "江陵旧渠淤塞。乡绅可以组织修渠，也可以推荐熟悉当地地势的教习。", choices: {
+      canals: { name: "合力修渠", description: "本战区占领的粮田产出增加 50%。", cost: { wood: 45, stone: 25 }, effect: { foodYield: 0.5 } },
+      instructors: { name: "延请教习", description: "武将在本战区每场战斗额外获得 8 战功。", cost: {}, effect: { xp: 8 } }
+    } },
+    east: { name: "江东船帮", title: "江上商路", story: "船帮愿提供渡船。若资助修整货船，也愿意帮军队运回更多物资。", choices: {
+      cargo: { name: "整修货船", description: "本战区胜利所得粮草、木材和石料增加 25%。", cost: { food: 45, wood: 40 }, effect: { loot: 0.25 } },
+      ferries: { name: "借舟渡江", description: "本战区去程时间缩短 25%。", cost: {}, effect: { travel: 0.25 } }
+    } }
+  };
+  let combat2 = globalThis.SanguoBattle;
+  let stored = null;
+  const newGame = () => ({
+    wallet: { food: 150, wood: 110, stone: 80, orders: 2, elite: 0, troops: 0 },
+    levels: Object.fromEntries(Object.keys(buildings).map((id) => [id, 1])),
+    economyVersion: 0,
+    recruit: newRecruitment(clockNow()),
+    jobs: {},
+    owned: [],
+    stations: {},
+    draws: 0,
+    harvests: 0,
+    task: 0,
+    lastDraw: null,
+    preparation: null,
+    preparationSerial: 0,
+    crossing: null,
+    mission: null,
+    reports: [],
+    recruited: 0,
+    territory: {},
+    campaign: {},
+    units: combat2.spearRoster(0),
+    heroProgress: {},
+    guideDone: false,
+    recoveryHiddenFor: null,
+    eliteVictories: {},
+    frontRegion: null,
+    frontCollapsed: false,
+    roadDay: -1,
+    waterDays: {},
+    roadGrain: 0,
+    regionChoices: {},
+    expeditionClaims: {},
+    convoyTrips: 0,
+    bridge: "quiet",
+    ridgeCavalry: false,
+    newsResolved: {},
+    expeditionTeams: {},
+    log: "青川城已就绪。田林矿已自动开工，可先招将或征兵。"
+  });
+  let saveAvailable = true;
+  function read() {
+    var _a, _b, _c, _d, _e, _f;
+    try {
+      const raw = storage.read();
+      stored = raw;
+      const data2 = raw && JSON.parse(raw);
+      if ((data2 == null ? void 0 : data2.wallet) && (data2 == null ? void 0 : data2.levels)) return {
+        ...newGame(),
+        ...data2,
+        wallet: data2.recruit ? data2.wallet : { ...data2.wallet, orders: 0, elite: data2.wallet.orders || 0 },
+        ridgeCavalry: (_b = data2.ridgeCavalry) != null ? _b : cavalryHeavy((_a = data2.reports) == null ? void 0 : _a.find((r) => {
+          var _a2;
+          return ((_a2 = r.convoy) == null ? void 0 : _a2.route) === "ridge";
+        })),
+        units: (_c = data2.units) != null ? _c : combat2.spearRoster(data2.wallet.troops),
+        recruited: (_d = data2.recruited) != null ? _d : data2.wallet.troops,
+        guideDone: (_f = data2.guideDone) != null ? _f : Boolean(((_e = data2.reports) == null ? void 0 : _e.length) || data2.task >= 3)
+      };
+    } catch {
+      saveAvailable = false;
+    }
+    return newGame();
+  }
+  const state = read();
+  if (!stored && freshArmy && saveAvailable) convertSave(state);
+  const baseCosts = Object.values(buildings).map((b) => b.costs);
+  const classicTask = tasks[2];
+  const pactCosts = Object.values(regionalEvents).flatMap((r) => Object.values(r.choices).map((choice) => [choice, choice.cost]));
+  let freight$1;
+  function syncRules() {
+    const large = state.armyVersion === 2;
+    freight$1 = large ? { ...freight, min: 800, max: 1600 } : freight;
+    if (combat2.large !== large) combat2 = initBattle(large);
+    if (publish) globalThis.SanguoBattle = combat2;
+    Object.values(buildings).forEach((b, i) => b.costs = large ? baseCosts[i].map(scaled) : baseCosts[i]);
+    for (const [choice, cost] of pactCosts) choice.cost = large ? scaled(cost) : cost;
+    tasks[2] = large ? { ...classicTask, description: "军中累计入伍 1600 名士兵", done: (s) => s.recruited >= 1600 } : classicTask;
+  }
+  syncRules();
+  function mobilize() {
+    if (!convertSave(state)) return "";
+    syncRules();
+    if (state.preparation) {
+      const d = state.preparation;
+      d.army = combat2.apportion(d.army, Math.min(combat2.total(d.army), commandLimit(d.team)));
+    }
+    persist();
+    return "军制已更新，武将按等级独立领兵";
+  }
+  function persist() {
+    try {
+      const raw = JSON.stringify(state);
+      storage.write(raw);
+      stored = raw;
+      saveAvailable = true;
+    } catch {
+      saveAvailable = false;
+    }
+  }
+  function restore() {
+    var _a;
+    try {
+      if (storage.read() === stored) return false;
+      const next = read();
+      if (state.mission && !state.mission.grid && ((_a = next.mission) == null ? void 0 : _a.start) === state.mission.start) next.mission = state.mission;
+      if (next.armyVersion !== state.armyVersion && publish) {
+        location.reload();
+        throw Error("军制已切换");
+      }
+      Object.assign(state, next);
+      prepareProduction(Date.now());
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function prepareProduction(now) {
+    const legacy = state.economyVersion !== 1;
+    if (legacy) {
+      for (const [id, since] of Object.entries(state.territory)) {
+        const target = combat2.targets[id];
+        if ((target == null ? void 0 : target.yield) && since <= now) {
+          const elapsed = Math.min(storageBatches, (now - since) / 2e4);
+          state.territory[id] = now - Math.floor(elapsed * supplyPeriod(target.level));
+        }
+      }
+    }
+    for (const id of resourceBuildings) {
+      const job = state.jobs[id];
+      if (!job) state.jobs[id] = beginBatch(jobSpec(id), now);
+      else if (legacy && job.end <= now) state.jobs[id] = { ...beginBatch(jobSpec(id), now), batches: 1, bank: job.amount };
+    }
+    state.economyVersion = 1;
+  }
+  prepareProduction(Date.now());
+  if (saveAvailable) persist();
+  function troopCap(level = state.levels.town) {
+    return combat2.large ? townRanks[level - 1] : level * 24;
+  }
+  function canAfford(cost) {
+    return Object.entries(cost).every(([id, value]) => state.wallet[id] >= value);
+  }
+  function pay(cost) {
+    for (const [id, value] of Object.entries(cost)) state.wallet[id] -= value;
+  }
+  function jobSpec(id, unitId = "spear", level = state.levels[id]) {
+    var _a;
+    const [, , , type, base, seconds] = buildings[id].job;
+    const stationed = heroes[state.stations[id]];
+    const unit = id === "camp" ? combat2.unitTypes[unitId] : null;
+    const bonus = (stationed == null ? void 0 : stationed.bonus) || 0;
+    if (unit && combat2.large) return level === state.levels.camp ? quote(unitId) : trainSpec(level, unitId, bonus);
+    const amount = unit ? Math.floor(unit.batch * (1 + (level - 1) * 0.4) * (1 + bonus / 100)) : Math.floor(base * (100 + 40 * (level - 1)) * (100 + bonus) / 1e4);
+    const cost = unit ? { ...unit.cost, food: unit.cost.food + 10 * (level - 1), wood: unit.cost.wood + 5 * (level - 1) } : {};
+    if (combat2.large) return { type, amount: amount * 5, seconds: (seconds + 2 * (level - 1)) * 3, cost };
+    return { type, amount, seconds: (_a = unit == null ? void 0 : unit.seconds) != null ? _a : seconds + 2 * (level - 1), cost };
+  }
+  function complete(message) {
+    var _a;
+    const rewards = [];
+    while ((_a = tasks[state.task]) == null ? void 0 : _a.done(state)) {
+      const [currency, count2] = taskRewards[state.task++];
+      state.wallet[currency] += count2;
+      rewards.push(resources[currency][0] + " +" + count2);
+    }
+    state.log = [message, ...rewards].join(" · ");
+    persist();
+    return state.log;
+  }
+  function production(id, now = Date.now()) {
+    return inventory(state.jobs[id], jobSpec(id), now);
+  }
+  function checkpoint(id, now) {
+    if (resourceBuildings.includes(id)) state.jobs[id] = production(id, now);
+  }
+  function work(id, now = Date.now(), unitId = "spear") {
+    var _a, _b;
+    if (!((_a = buildings[id]) == null ? void 0 : _a.job)) return "";
+    const [start, collect] = buildings[id].job;
+    if (resourceBuildings.includes(id)) {
+      const stock = production(id, now);
+      if (!stock.batches) return "";
+      const delivered = id === "farm" ? state.roadGrain : 0;
+      state.wallet[stock.type] += stock.bank + delivered;
+      if (delivered) state.roadGrain = 0;
+      if (id === "farm") state.harvests += stock.batches;
+      dailyProgress("production", now, stock.batches);
+      state.jobs[id] = stock.batches === storageBatches ? beginBatch(jobSpec(id), now) : { ...stock, bank: 0, batches: 0 };
+      return complete(collect + " · " + stock.batches + " 批 · " + resources[stock.type][0] + " +" + stock.bank + (delivered ? " · 汉中护粮 +" + delivered : ""));
+    }
+    const job = state.jobs[id];
+    if (job) {
+      if (job.end > now) return "";
+      const amount = Math.min(job.amount, troopCap() - state.wallet.troops);
+      const unit = job.unit || "spear";
+      state.wallet.troops += amount;
+      state.units[unit] += amount;
+      state.recruited += amount;
+      dailyProgress("trained", now);
+      delete state.jobs[id];
+      if ((_b = state.reserves) == null ? void 0 : _b.length) state.jobs[id] = state.reserves.shift();
+      return complete(collect + " · " + combat2.unitTypes[unit].name + " +" + amount);
+    }
+    if (!Object.hasOwn(combat2.unitTypes, unitId)) return "";
+    const spec = jobSpec(id, unitId);
+    return startTraining(unitId, spec, now);
+  }
+  function queued() {
+    return [state.jobs.camp, ...state.reserves || []].filter(Boolean);
+  }
+  function freeBeds() {
+    const ward = state.ward;
+    const wounded = ward ? combat2.total(ward.heavy) + ward.light.reduce((n, j) => n + combat2.total(j.army), 0) : 0;
+    return Math.max(0, troopCap() - state.wallet.troops - wounded - queued().reduce((n, j) => n + j.amount, 0));
+  }
+  function quote(unit, n, level = state.levels.camp) {
+    var _a;
+    if (!state.reports.length && combat2.large && state.recruited < 1e3 && n === void 0 && level === state.levels.camp) {
+      const left = 1e3 - state.recruited - queued().reduce((sum2, j) => sum2 + j.amount, 0);
+      if (left > 0) n = Math.min(500, left);
+    }
+    const spec = trainSpec(level, unit, ((_a = heroes[state.stations.camp]) == null ? void 0 : _a.bonus) || 0, n);
+    if (!state.reports.length && state.recruited + queued().reduce((sum2, j) => sum2 + j.amount, 0) + spec.amount <= 1e3) {
+      spec.seconds = Math.min(8, spec.seconds);
+      spec.accelerated = true;
+    }
+    return spec;
+  }
+  function enqueue(unit, n, now = clockNow()) {
+    var _a;
+    if (!combat2.large || !combat2.unitIds.includes(unit) || !Number.isSafeInteger(n) || n <= 0 || n > freeBeds()) return "";
+    const spec = quote(unit, n), jobs = queued();
+    if (n > spec.limit || jobs.length >= spec.slots || !canAfford(spec.cost)) return "";
+    pay(spec.cost);
+    const end = Math.floor(Math.max(now, ((_a = jobs.at(-1)) == null ? void 0 : _a.end) || 0)) + 1e3 * spec.seconds;
+    const job = { type: "troops", unit, amount: n, seconds: spec.seconds, end };
+    if (state.jobs.camp) state.reserves.push(job);
+    else state.jobs.camp = job;
+    return complete(combat2.unitTypes[unit].name + " × " + n + " 已列入训练");
+  }
+  function restorePlan() {
+    var _a;
+    const goal = ((_a = state.preparation) == null ? void 0 : _a.army) || state.lastArmy;
+    if (!goal || !combat2.large) return [];
+    const pending = queued(), plan2 = [];
+    for (const k of combat2.unitIds) {
+      const rest = goal[k] - state.units[k] - state.ward.heavy[k] - state.ward.light.reduce((n, j) => n + j.army[k], 0) - pending.reduce((n, j) => n + (j.unit === k ? j.amount : 0), 0);
+      if (rest > 0) plan2.push({ unit: k, amount: rest });
+    }
+    return plan2;
+  }
+  function refill(now = clockNow()) {
+    let added = 0;
+    for (const item of restorePlan()) {
+      while (item.amount > 0) {
+        const n = Math.min(item.amount, freeBeds(), quote(item.unit).limit);
+        if (!enqueue(item.unit, n, now)) break;
+        added += n;
+        item.amount -= n;
+      }
+    }
+    return added ? complete("按编队补征 " + added + " 人，已扣除在训与伤兵") : "";
+  }
+  function healCost() {
+    const n = combat2.total(state.ward.heavy);
+    return { food: Math.ceil(n * 0.3), wood: Math.ceil(n * 0.1) };
+  }
+  function heal() {
+    if (!combat2.large || !combat2.total(state.ward.heavy) || !canAfford(healCost())) return "";
+    pay(healCost());
+    const n = combat2.total(state.ward.heavy);
+    for (const k of combat2.unitIds) state.units[k] += state.ward.heavy[k];
+    state.wallet.troops += n;
+    state.ward.heavy = combat2.spearRoster(0);
+    return complete("医馆治愈 " + n + " 人，已按原兵种归队");
+  }
+  function retrain(from, to, n) {
+    var _a;
+    if (!combat2.large || state.mission || ((_a = state.hunt) == null ? void 0 : _a.active) || from === to || ![from, to].every((k) => combat2.unitIds.includes(k)) || !Number.isSafeInteger(n) || n <= 0 || n > state.units[from]) return "";
+    const cost = quote(to, n).cost;
+    if (!canAfford(cost)) return "";
+    pay(cost);
+    state.units[from] -= n;
+    state.units[to] += n;
+    return complete("改编 " + n + " 人为" + combat2.unitTypes[to].name);
+  }
+  function startTraining(unitId, spec, now) {
+    if (combat2.large) return enqueue(unitId, Math.min(spec.amount, freeBeds()), now);
+    if (state.jobs.camp || !canAfford(spec.cost)) return "";
+    if (state.wallet.troops >= troopCap()) return "";
+    pay(spec.cost);
+    state.jobs.camp = {
+      type: spec.type,
+      amount: Math.min(spec.amount, troopCap() - state.wallet.troops),
+      end: now + spec.seconds * 1e3,
+      seconds: spec.seconds,
+      unit: unitId
+    };
+    return complete(buildings.camp.job[0] + " · " + combat2.unitTypes[unitId].name + "已开始作业");
+  }
+  function upgrade(id, now = Date.now()) {
+    var _a;
+    const level = state.levels[id];
+    const cost = (_a = buildings[id]) == null ? void 0 : _a.costs[level - 1];
+    if (!cost || !canAfford(cost) || id !== "town" && level >= state.levels.town) return "";
+    pay(cost);
+    checkpoint(id, now);
+    state.levels[id]++;
+    return complete(buildings[id].name + "升至 " + (level + 1) + " 级");
+  }
+  function reconcile(now = clockNow()) {
+    const gained = accrue(state.recruit, now);
+    const changed = refreshDay(state.recruit, now);
+    state.wallet.elite += gained;
+    const healed = recover(state, now);
+    if (gained || changed || healed) persist();
+    return Boolean(gained || changed || healed);
+  }
+  function dailyProgress(kind, now, count2 = 1) {
+    refreshDay(state.recruit, now);
+    const day = state.recruit.daily;
+    if (kind === "production") day.production += count2;
+    else day[kind] = true;
+    if (day.production >= 2 && !day.paidProduction) {
+      day.paidProduction = true;
+      state.wallet.orders += 2;
+    }
+    if (day.trained && day.fought && !day.paidTraining) {
+      day.paidTraining = true;
+      state.wallet.elite++;
+    }
+  }
+  function draw(pool = "normal", count2 = 1, random = Math.random) {
+    reconcile();
+    if (!["normal", "elite"].includes(pool) || ![1, 10].includes(count2)) return "";
+    const key2 = pool === "normal" ? "orders" : "elite";
+    if (state.wallet[key2] < count2) return "";
+    state.wallet[key2] -= count2;
+    const results = [];
+    for (let i = 0; i < count2; i++) {
+      const index = roll(state.recruit, pool, random);
+      const duplicate = state.owned.includes(index);
+      const result = { index, duplicate };
+      if (duplicate) {
+        const progress = heroRecord(index);
+        result.shards = Math.min(shardsPerCopy, remainingShards(progress.stars, progress.shards));
+        progress.shards += result.shards;
+        state.heroProgress[index] = progress;
+        const cloth = { 常备: 1, 精英: 4, 名将: 12 }[heroes[index].grade];
+        result.cloth = cloth * (result.shards ? 1 : 2);
+        state.wallet.food += combat2.large ? 450 : 45;
+        state.recruit.cloth += result.cloth;
+      } else state.owned.push(index);
+      results.push(result);
+    }
+    state.recruit.results = results;
+    state.lastDraw = results.at(-1);
+    state.draws += count2;
+    return complete(results.length === 1 ? heroes[state.lastDraw.index].name + (state.lastDraw.duplicate ? " · 重复转化" : "前来投效") : "十次招募完成");
+  }
+  function exchange(item, index, currency) {
+    const r = state.recruit, hero = heroes[index];
+    if (!["credit", "seals", "cloth"].includes(currency)) return "";
+    if (item === "tickets" && currency === "credit" && r.credit >= 6) {
+      r.credit -= 6;
+      state.wallet.elite += 6;
+      return complete("试玩兑换 · 精英券 +6");
+    }
+    if (item === "officer" && hero && !state.owned.includes(index)) {
+      const cost = currency === "credit" ? 18 : currency === "seals" ? 120 : Infinity;
+      if (r[currency] < cost) return "";
+      r[currency] -= cost;
+      state.owned.push(index);
+      return complete(hero.name + "应邀入城");
+    }
+    if (item === "skin" && hero && state.owned.includes(index)) {
+      const id = "skin-" + hero.asset;
+      if (r.cosmetics.includes(id)) {
+        r.equipped[id] = r.equipped[id] ? "" : "active";
+        return complete("已切换武将配色");
+      }
+      const cost = currency === "credit" ? 12 : currency === "cloth" ? 90 : Infinity;
+      if (r[currency] < cost) return "";
+      r[currency] -= cost;
+      r.cosmetics.push(id);
+      r.equipped[id] = "active";
+      return complete("已装备 · 金绶");
+    }
+    if (item === "flag" && hero && currency === "cloth") {
+      const id = "flag-" + hero.faction;
+      if (!r.cosmetics.includes(id)) {
+        if (r.cloth < 30) return "";
+        r.cloth -= 30;
+        r.cosmetics.push(id);
+      }
+      r.equipped.banner = r.equipped.banner === hero.faction ? "" : hero.faction;
+      return complete("已切换城池旗面");
+    }
+    return "";
+  }
+  const heroRecord = (index) => ({ level: 1, xp: 0, skill: 1, weapon: 0, stars: 1, shards: 0, ...state.heroProgress[index] });
+  const expeditionSlots = 5;
+  function orderedOfficers() {
+    return [...state.owned].sort((a, b) => {
+      const first = heroRecord(a), second = heroRecord(b);
+      return second.level - first.level || second.stars - first.stars || second.xp - first.xp || a - b;
+    });
+  }
+  function validExpeditionTeam(ids) {
+    return Array.isArray(ids) && ids.length === 3 && new Set(ids).size === 3 && ids.every((id) => Number.isInteger(id) && state.owned.includes(id));
+  }
+  function expeditionTeams() {
+    return Array.from({ length: expeditionSlots }, (_, slot) => {
+      var _a;
+      return (_a = state.expeditionTeams) == null ? void 0 : _a[slot];
+    }).map((ids) => validExpeditionTeam(ids) ? ids.slice() : null);
+  }
+  function saveExpeditionTeam(slot, ids) {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= expeditionSlots || !(Array.isArray(ids) && (!ids.length || validExpeditionTeam(ids)))) return "";
+    if (!state.expeditionTeams) state.expeditionTeams = {};
+    if (ids.length) state.expeditionTeams[slot] = ids.slice();
+    else delete state.expeditionTeams[slot];
+    persist();
+    return "出征队伍 " + (slot + 1) + (ids.length ? "已保存" : "已清空");
+  }
+  function seatCapacity(level, seat) {
+    if (combat2.large) return commandRanks[level - 1];
+    return (seat ? 16 : 32) + (level - 1) * (seat ? 5 : 8);
+  }
+  function officerGrowth(index) {
+    const record = heroRecord(index), level = record.level, hero = heroes[index];
+    const nextSkill = hero.skills.find((skill) => skill.unlock > level);
+    const current = seatCapacity(level, 0), deputy = seatCapacity(level, 1), step = development(index, "level");
+    const threshold = step ? level * 20 : 0, missing = Math.max(0, threshold - record.xp);
+    return {
+      level,
+      xp: record.xp,
+      threshold,
+      ready: !!step && !step.requirement,
+      progress: step ? "战功 " + record.xp + " / " + threshold + " · " + (missing ? "还差 " + missing + " 战功" : "可晋级") : "已达 10 级",
+      capacity: step ? "晋级后主将可领 " + current + " → " + seatCapacity(level + 1, 0) + " 人，副将可领 " + deputy + " → " + seatCapacity(level + 1, 1) + " 人" : "主将可领 " + current + " 人，副将可领 " + deputy + " 人",
+      unlock: nextSkill ? nextSkill.unlock + " 级习得「" + nextSkill.name + "」" : "已习得全部等级技能"
+    };
+  }
+  function commandGrowth(ids) {
+    return ids.map((id, seat) => {
+      const { level, xp } = heroRecord(id);
+      if (level >= 10) return heroes[id].name + "已满级";
+      const gain = seatCapacity(level + 1, seat) - seatCapacity(level, seat);
+      return heroes[id].name + "升到 " + (level + 1) + " 级可多领 " + gain + " 人（" + (xp >= level * 20 ? "可晋级" : "还差 " + (level * 20 - xp) + " 战功") + "）";
+    }).join("；");
+  }
+  function commandLimit(ids) {
+    if (!ids.length) return combat2.large ? 1e3 : 16;
+    return ids.reduce((n, id, seat) => n + seatCapacity(heroRecord(id).level, seat), 0);
+  }
+  function commandText(ids) {
+    return (ids.length ? ids.map((id, i) => heroes[id].name + " Lv." + heroRecord(id).level + "（" + (i ? "副" : "主") + (combat2.large ? " " + seatCapacity(heroRecord(id).level, i) : "") + "）").join("、") : "守备队") + " · 可领 " + commandLimit(ids) + " 人";
+  }
+  function addExperience(index, amount) {
+    const progress = heroRecord(index);
+    progress.xp += amount;
+    state.heroProgress[index] = progress;
+  }
+  function development(index, action) {
+    const { level, xp, skill, weapon, stars, shards } = heroRecord(index);
+    if (action === "star") {
+      if (stars >= maxStars) return null;
+      const need = starCosts[stars - 1];
+      return { requirement: shards >= need ? "" : "还需 " + (need - shards) + " 枚专属碎片", cost: {}, need };
+    }
+    if (action === "level") return level >= 10 ? null : { requirement: xp >= level * 20 ? "" : "需要 " + level * 20 + " 战功", cost: {} };
+    const price = combat2.large ? scaled : (v) => v;
+    if (action === "skill") return skill >= 3 ? null : { requirement: level >= skill * 2 ? "" : "需要武将 " + skill * 2 + " 级", cost: price({ wood: 30 * skill, stone: 25 * skill }) };
+    if (action === "forge") return weapon >= 3 ? null : { requirement: level >= (weapon === 0 ? 1 : weapon * 2) ? "" : "需要武将 " + weapon * 2 + " 级", cost: price({ wood: 30 + weapon * 30, stone: 25 + weapon * 25 }) };
+    return null;
+  }
+  function develop(index, action) {
+    if (!state.owned.includes(index)) return "";
+    const step = development(index, action);
+    if (!step || step.requirement || !canAfford(step.cost)) return "";
+    pay(step.cost);
+    const progress = heroRecord(index);
+    const actions = {
+      star: () => {
+        progress.shards -= step.need;
+        return "升至 " + ++progress.stars + " 星";
+      },
+      level: () => {
+        progress.xp -= progress.level * 20;
+        return "升至 " + ++progress.level + " 级";
+      },
+      skill: () => heroes[index].skills[0].name + "升至 " + ++progress.skill + " 级",
+      forge: () => heroes[index].weapon + "锻造并装备至 " + ++progress.weapon + " 阶"
+    };
+    const result = actions[action]();
+    state.heroProgress[index] = progress;
+    return complete(heroes[index].name + " · " + result);
+  }
+  function commandProfile(index) {
+    if (!state.owned.includes(index)) return null;
+    const progress = heroRecord(index);
+    const profile = officerProfile(index, progress, Boolean(state.recruit.equipped["skin-" + heroes[index].asset]));
+    const relic2 = worn(state, index);
+    if (relic2) profile.relic = { ...relic2 };
+    return profile;
+  }
+  function station(index, now = Date.now()) {
+    const hero = heroes[index];
+    if (!hero || !state.owned.includes(index)) return "";
+    checkpoint(hero.station, now);
+    if (state.stations[hero.station] === index) {
+      delete state.stations[hero.station];
+      return complete(hero.name + "已离开" + buildings[hero.station].name);
+    }
+    state.stations[hero.station] = index;
+    return complete(hero.name + "已派驻" + buildings[hero.station].name);
+  }
+  function controlled(region) {
+    return Object.keys(state.territory).filter((id) => {
+      var _a;
+      return !region || ((_a = combat2.targets[id]) == null ? void 0 : _a.region) === region;
+    }).length;
+  }
+  function regionalPact(region) {
+    var _a;
+    const choice = (_a = regionalEvents[region]) == null ? void 0 : _a.choices[state.regionChoices[region]];
+    return choice ? { name: choice.name, ...choice.effect } : null;
+  }
+  function chooseRegionPact(region, choiceId) {
+    if (!Object.hasOwn(regionalEvents, region)) return "";
+    const event2 = regionalEvents[region];
+    if (state.regionChoices[region] || !controlled(region) || !Object.hasOwn(event2.choices, choiceId)) return "";
+    const choice = event2.choices[choiceId];
+    if (!canAfford(choice.cost)) return "";
+    pay(choice.cost);
+    state.regionChoices[region] = choiceId;
+    return complete(event2.name + " · " + choice.name + " · " + choice.description);
+  }
+  function journeySave(message) {
+    if (message) {
+      state.log = message;
+      persist();
+    }
+    return message;
+  }
+  function startJourney(id, formation, army, team, now = clockNow()) {
+    return journeySave(challenge(game, combat2, id, formation, army, team, now));
+  }
+  function journeyOrder(cmd, now = clockNow()) {
+    return journeySave(orderJourney(game, cmd, now));
+  }
+  function wearRelic(id, key2) {
+    return journeySave(equipRelic(game, id, key2));
+  }
+  function eastWeek(now = clockNow()) {
+    return weeklyState(state, now);
+  }
+  function weeklyFight(week, id, formation, army, team, now = clockNow(), grid = false) {
+    if (eastWeek(now).start !== week) return "本周战役已轮换，请重新选择关卡";
+    return applyWeekly(runWeekly(game, combat2, id, formation, army, team, now, grid));
+  }
+  function weeklyGrid(week, id, formation, army, team, now = clockNow()) {
+    return weeklyFight(week, id, formation, army, team, now, true);
+  }
+  function weeklyOrder(cmd, now = clockNow()) {
+    const result = orderWeekly(game, cmd, now);
+    return result ? applyWeekly(result) : "军令过期，请核对本周战役进度";
+  }
+  function applyWeekly(round) {
+    if (round == null ? void 0 : round.battle) {
+      persist();
+      return "九宫 · " + round.battle.practice.name + " · 第 " + (round.battle.rounds.length + 1) + " 回合";
+    }
+    if (!round) return "请核对关卡、统兵上限与 48 人编制";
+    const reward = Object.entries(round.reward);
+    for (const [type, amount] of reward) state.wallet[type] += amount;
+    const message = "周战役 · " + combat2.outcomes[round.report.outcome] + (reward.length ? " · 本周首胜 " + reward.map(([type, amount]) => resources[type][0] + " +" + amount).join("、") : "");
+    state.log = message;
+    persist();
+    return message;
+  }
+  function expeditionGoals() {
+    const lands2 = controlled();
+    const pacts = Object.keys(state.regionChoices).length;
+    const campaigns = Object.keys(state.campaign).length;
+    const regions = Object.keys(combat2.regions).filter((region) => controlled(region) > 0).length;
+    return [
+      { id: "foothold", name: "站稳脚跟", steps: [["资源地", lands2, 3], ["地方约定", pacts, 1]], reward: { elite: 1, wood: 45 } },
+      { id: "three-routes", name: "三路进军", steps: [["有占领地的战区", regions, 3], ["战役告捷", campaigns, 1]], reward: { elite: 2, food: 100 } },
+      { id: "victory", name: "三线告捷", steps: [["战役告捷", campaigns, 3], ["地方约定", pacts, 3]], reward: { elite: 3, stone: 150 } }
+    ].map((goal) => ({ ...goal, reward: combat2.large ? scaled(goal.reward) : goal.reward, ready: goal.steps.every(([, count2, need]) => count2 >= need), claimed: Boolean(state.expeditionClaims[goal.id]) }));
+  }
+  function claimExpedition(id) {
+    const goal = expeditionGoals().find((item) => item.id === id);
+    if (!(goal == null ? void 0 : goal.ready) || goal.claimed) return "";
+    state.expeditionClaims[id] = true;
+    const grant = Object.entries(goal.reward);
+    for (const [resource, amount] of grant) state.wallet[resource] += amount;
+    return complete(goal.name + " · " + grant.map(([resource, amount]) => resources[resource][0] + " +" + amount).join(" · "));
+  }
+  function supplyYield(target) {
+    var _a;
+    const foodBonus = target.land === "food" ? ((_a = regionalPact(target.region)) == null ? void 0 : _a.foodYield) || 0 : 0;
+    return Math.floor(target.yield * (1 + foodBonus));
+  }
+  function frontPlan(now = Date.now()) {
+    return frontierPlan(game, combat2, now);
+  }
+  function frontPreference(key2) {
+    if (key2 === "hide" || key2 === "show") state.frontCollapsed = key2 === "hide";
+    else if (Object.hasOwn(combat2.regions, key2)) state.frontRegion = key2;
+    else return "";
+    persist();
+    return "进军面板已更新";
+  }
+  function crossingOrder(order) {
+    const step = crossingBrief(state).step;
+    if (step === "scout" && order === "scout") state.crossing = { route: null, cleared: false };
+    else if (step === "choose" && Object.hasOwn(crossingRoutes, order)) state.crossing.route = order;
+    else return "";
+    persist();
+    return order === "scout" ? "斥候回报已至" : "江东军令已定";
+  }
+  function campaignTarget(id) {
+    return crossingTarget(state, id, combat2.targets[id]);
+  }
+  function militaryNews(scope, now = clockNow()) {
+    const event2 = currentNews(state, scope, now);
+    if (!combat2.large || !(event2 == null ? void 0 : event2.choices)) return event2;
+    return { ...event2, choices: Object.fromEntries(Object.entries(event2.choices).map(([id, a]) => [id, { ...a, cost: scaled(a.cost), reward: scaled(a.reward) }])) };
+  }
+  function resolveNews(id, slot, choice, now = clockNow()) {
+    const event2 = militaryNews("town", now);
+    if (!event2 || event2.id !== id || event2.slot !== slot) return "军情已轮换，请查看最新消息";
+    if (event2.resolved) return "本轮军情已处理";
+    if (!Object.hasOwn(event2.choices, choice)) return "";
+    const action = event2.choices[choice];
+    if (!canAfford(action.cost)) return "仓库资源不足";
+    pay(action.cost);
+    for (const [key2, amount] of Object.entries(action.reward)) state.wallet[key2] += amount;
+    state.newsResolved.town = slot;
+    return complete(event2.title + " · " + action.label + " · " + Object.entries(action.reward).map(([key2, n]) => resources[key2][0] + " +" + n).join("、"));
+  }
+  function campaignLock(id, now = clockNow()) {
+    const target = combat2.targets[id];
+    if (target == null ? void 0 : target.news) {
+      const event2 = militaryNews("field", now);
+      if ((event2 == null ? void 0 : event2.target) !== id) return "该军情已结束，等待下次敌粮过境。";
+      if (event2.resolved) return "本轮截粮已出征。";
+    }
+    if (target == null ? void 0 : target.road) {
+      const gate = districts[target.region].gate;
+      if (!state.campaign[gate]) return "先攻下" + combat2.targets[gate].name + "，方可调度本区军情。";
+      return lastOrder(state, target.region) >= roadDay(now) ? "本区今日军令已用。" : "";
+    }
+    if (!(target == null ? void 0 : target.campaign)) return "";
+    if (state.campaign[id]) return "该战役已告捷。";
+    if (state.levels.town < gateRequirements.town || controlled(target.region) < gateRequirements.lands) return "需要 2 级主城，并占领本战区至少两块资源地。";
+    return "";
+  }
+  function supply(now = Date.now(), claim = false) {
+    const haul = {};
+    for (const [id, since] of Object.entries(state.territory)) {
+      const target = combat2.targets[id];
+      if (!(target == null ? void 0 : target.yield)) continue;
+      const period = supplyPeriod(target.level);
+      const periods = Math.floor((now - since) / period);
+      if (periods < 1) continue;
+      const quantity = Math.min(storageBatches, periods) * supplyYield(target);
+      haul[target.land] = (haul[target.land] || 0) + quantity;
+      if (claim) state.territory[id] = periods >= storageBatches ? now : since + periods * period;
+    }
+    const freight2 = crossingFreight(state.crossing, now, claim);
+    if (freight2) haul.food = (haul.food || 0) + freight2;
+    return haul;
+  }
+  function collectSupply(now = Date.now()) {
+    const haul = Object.entries(supply(now, true));
+    if (!haul.length) return "";
+    for (const [id, quantity] of haul) state.wallet[id] += quantity;
+    return complete("领取领地产出 · " + haul.map(([id, quantity]) => resources[id][0] + " +" + quantity).join(" · "));
+  }
+  function guideStep(now = Date.now()) {
+    return firstMarch(game, combat2, now);
+  }
+  function guideAct(expected, now = Date.now(), random = Math.random) {
+    const step = guideStep(now);
+    if (!step || step.waiting || expected !== step.code) return "";
+    if (expected === "recruit") return draw("normal", 1, random);
+    if (expected === "dispatch") return deploy("bandits", "wedge", step.total, now, random, step.army, step.team);
+    const [action, id] = expected.split("-");
+    if (action === "gather") return work(id, now);
+    if (action === "train" || action === "collect") return work("camp", now, id);
+    return "";
+  }
+  function finishGuide() {
+    if (state.guideDone) return;
+    state.guideDone = true;
+    persist();
+    return "首战指引已结束";
+  }
+  function showRecovery(visible2) {
+    var _a, _b;
+    const report2 = state.reports[0];
+    state.recoveryHiddenFor = visible2 ? null : (_b = (_a = report2 == null ? void 0 : report2.start) != null ? _a : report2 == null ? void 0 : report2.end) != null ? _b : 0;
+    persist();
+  }
+  function cavalryHeavy(report2) {
+    var _a;
+    return Boolean((report2 == null ? void 0 : report2.count) && ((_a = report2.army) == null ? void 0 : _a.horse) * 2 >= report2.count);
+  }
+  function scoutRoute(id) {
+    const route2 = convoyRoute(id, state.bridge, state.ridgeCavalry);
+    if (route2 && combat2.large) {
+      route2.troops *= 100;
+      route2.loot = scaled(route2.loot);
+      if (route2.defenders) route2.defenders = combat2.apportion(route2.defenders, route2.troops);
+    }
+    return route2 ? { ...route2, battlefield: siteBattlefield("convoy-" + id) } : null;
+  }
+  function convoyUnlocked() {
+    return state.levels.town >= 2 && Object.hasOwn(state.territory, convoySite);
+  }
+  function chooseBridge(choice) {
+    if (state.bridge !== "pending" || !["repair", "detour"].includes(choice)) return "";
+    if (choice === "repair") {
+      if (state.wallet.wood < 25) return "";
+      state.wallet.wood -= 25;
+    }
+    state.bridge = choice;
+    return complete(choice === "repair" ? "木桥已修复 · 下次沿谷去程 12 秒" : "山民领路 · 下次沿谷仅有 6 名守军");
+  }
+  function startConvoy(routeId, formation, count2, now = Date.now(), random = Math.random, army = combat2.spearRoster(count2), commanderId = null) {
+    const route2 = scoutRoute(routeId);
+    if (!route2 || !convoyUnlocked() || state.wallet.food < freight$1.deposit || count2 < freight$1.min || count2 > freight$1.max) return "";
+    return dispatch(convoySite, formation, count2, now, random, army, commanderId, route2);
+  }
+  function deploy(targetId, formation, count2, now = Date.now(), random = Math.random, army = combat2.spearRoster(count2), commanderId = null, order = null) {
+    return dispatch(targetId, formation, count2, now, random, army, commanderId, null, order);
+  }
+  function savePreparation(formation, weights, preferred) {
+    if (!Object.hasOwn(combat2.formations, formation) || !weights || !Array.isArray(preferred) || preferred.length > 3 || combat2.unitIds.some((k) => !Number.isSafeInteger(weights[k]) || weights[k] < 0 || weights[k] > 15e3) || !combat2.total(weights)) return "";
+    const team = selectPreparationTeam(game, preferred), count2 = Math.min(commandLimit(team), troopCap());
+    state.preparation = { id: ++state.preparationSerial, target: "huochuan", weights: Object.fromEntries(combat2.unitIds.map((k) => [k, weights[k]])), formation, team, army: plannedArmy(combat2, weights, count2) };
+    persist();
+    return "横江备战草案已保存";
+  }
+  function choosePreparationTeam(id, slot) {
+    const d = state.preparation, team = expeditionTeams()[slot];
+    if (!d || d.id !== id || !team) return "";
+    const count2 = Math.min(combat2.total(d.army), commandLimit(team), troopCap());
+    d.team = team;
+    d.expeditionSlot = slot;
+    if (count2 !== combat2.total(d.army)) d.army = plannedArmy(combat2, d.weights, count2);
+    d.id = ++state.preparationSerial;
+    persist();
+    return "横江备战已改用队伍 " + (slot + 1);
+  }
+  function assignedPreparationTeam() {
+    const d = state.preparation, saved = expeditionTeams()[d == null ? void 0 : d.expeditionSlot];
+    return Boolean(saved && d.team.every((id, i) => id === saved[i]) && d.team.length === 3);
+  }
+  function adjustPreparation(id, action) {
+    const d = state.preparation;
+    if (!d || d.id !== id) return "";
+    if (action === "discard") {
+      state.preparation = null;
+      persist();
+      return "已撤下横江草案";
+    }
+    if (action !== "stock") return "";
+    const next = availableArmy(combat2, d, state.units);
+    if (!next) return "现兵不足以组成该打法的队伍";
+    d.army = next;
+    d.id = ++state.preparationSerial;
+    persist();
+    return "已按现兵重配，请核对后出征";
+  }
+  function preparationBatch(unit) {
+    const d = state.preparation;
+    if (!d || !Object.hasOwn(combat2.unitTypes, unit)) return null;
+    const spec = jobSpec("camp", unit);
+    const amount = Math.min(spec.amount, d.army[unit] - state.units[unit], freeBeds());
+    if (amount <= 0) return null;
+    if (combat2.large) return quote(unit, amount);
+    const portion = amount / spec.amount;
+    return { ...spec, amount, seconds: Math.max(1, Math.ceil(spec.seconds * portion)), cost: Object.fromEntries(Object.entries(spec.cost).map(([k, v]) => [k, Math.ceil(v * portion)])) };
+  }
+  function trainPreparation(id, unit, now = Date.now()) {
+    var _a;
+    if (((_a = state.preparation) == null ? void 0 : _a.id) !== id || state.jobs.camp) return "";
+    const spec = preparationBatch(unit);
+    return spec ? startTraining(unit, spec, now) : "";
+  }
+  function collectPreparation(id, end, now = Date.now()) {
+    const job = state.jobs.camp;
+    if (!state.preparation || state.preparation.id !== id || !job || job.end !== end || job.end > now) return "";
+    return work("camp", now, job.unit);
+  }
+  function confirmPreparation(id, now = Date.now(), random = Math.random) {
+    const d = state.preparation;
+    if (!d || d.id !== id || !preparationStatus(game, combat2).ready) return "";
+    return dispatch(d.target, d.formation, combat2.total(d.army), now, random, d.army, d.team, null, null, id);
+  }
+  function marchGrid(targetId, formation, army, ids, order, now = clockNow()) {
+    if (!Object.hasOwn(combat2.targets, targetId) || !acceptsGrid(combat2.targets[targetId]) || !army || !validExpeditionTeam(ids) || !expeditionTeams().some((t) => t && t.every((id, i) => id === ids[i]))) return "";
+    return dispatch(targetId, formation, combat2.total(army), now, null, army, ids, null, order, null, true);
+  }
+  function issueGrid(command2, now = clockNow()) {
+    const m = state.mission;
+    if (!resolveGrid(m, command2, now)) return "";
+    persist();
+    return m.outcome ? "战局已定，等待归营" : "第 " + m.rounds.length + " 回合已记录";
+  }
+  function dispatch(targetId, formation, count2, now, random, army, commanderId, route2, order = null, preparedId = null, grid = false) {
+    var _a, _b;
+    if (state.mission || ((_a = state.hunt) == null ? void 0 : _a.active) || !Object.hasOwn(combat2.targets, targetId) || combat2.targets[targetId].archived || campaignLock(targetId, now) || !Object.hasOwn(combat2.formations, formation) || !Number.isInteger(count2) || count2 < combat2.MIN_TROOPS || count2 > state.wallet.troops) return "";
+    if (combat2.total(army) !== count2 || combat2.unitIds.some((id) => !Number.isInteger(army[id]) || army[id] < 0 || army[id] > state.units[id])) return "";
+    const ids = Array.isArray(commanderId) ? commanderId : commanderId === null ? [] : [commanderId];
+    if (ids.length > 3 || new Set(ids).size !== ids.length || ids.some((id) => !state.owned.includes(id))) return "";
+    if (Object.hasOwn(shudaoSites, targetId)) {
+      const blocked = departureBlock(targetId, personalSlots(state), now, shudaoSites[targetId].march);
+      if (blocked) return blocked;
+    }
+    const site = campaignTarget(targetId);
+    if (site.road === "relief" && !ids.length) return "";
+    if (count2 > commandLimit(ids)) return "";
+    const team = ids.map(commandProfile);
+    const commander = team[0];
+    const bonus = Object.keys(state.campaign).length * 0.05, pact = regionalPact(site.region), target = route2 || orderedTarget(site, order);
+    const ration = combat2.large && !route2 ? marchFood(count2, site) : 0;
+    if (state.wallet.food < ration) return "行粮不足，需 " + ration + " 粮草，请先收割农田";
+    state.mission = grid ? campaignGrid(combat2, targetId, target, formation, army, team, now, bonus, pact) : combat2.create(count2, formation, targetId, now, random, bonus, army, team, pact, target);
+    if (combat2.large && !route2) {
+      state.wallet.food -= ration;
+      state.mission.ration = ration;
+      state.mission.strength = assigned(team, count2);
+      state.lastArmy = { ...army };
+    }
+    if (site.news) {
+      const event2 = militaryNews("field", now);
+      state.mission.news = { id: event2.id, slot: event2.slot };
+      state.newsResolved.field = event2.slot;
+    }
+    const chapter = crossingBrief(state);
+    if (chapter.target === targetId) state.mission.crossing = { route: state.crossing.route, stage: chapter.step };
+    if (preparedId !== null && ((_b = state.preparation) == null ? void 0 : _b.id) === preparedId) state.preparation = null;
+    if (site.veteran === "sanying") state.mission.order = orderedTarget(site, order).order;
+    if (site.road) {
+      if (site.region === "west") state.roadDay = roadDay(now);
+      else state.waterDays[site.region] = roadDay(now);
+      state.mission.road = roadReceipt(site, army, state.mission.outcome === "win", formation);
+    }
+    if (route2) {
+      const mission = state.mission;
+      state.wallet.food -= freight$1.deposit;
+      const refund = returnedGrain(mission.outcome);
+      mission.convoy = { id: "shudao-" + ++state.convoyTrips, route: route2.id, name: route2.name, effect: route2.effect, deposit: freight$1.deposit, refund };
+      mission.loot.food = refund;
+      if (route2.effect) state.bridge = "spent";
+      return complete(route2.name + " · 押粮 " + freight$1.deposit + "，护卫 " + count2 + " 人已出发");
+    }
+    return complete(((commander == null ? void 0 : commander.name) || "青川城") + "率 " + count2 + " 名士兵，正前往" + combat2.targets[targetId].name);
+  }
+  function settleBattle(now = Date.now()) {
+    var _a, _b, _c, _d, _e, _f;
+    const mission = state.mission;
+    if ((mission == null ? void 0 : mission.grid) && !mission.outcome && now >= mission.battleEnd) {
+      if (!resolveGrid(mission, null, now, true)) return "";
+      persist();
+    }
+    if (!mission || now < mission.end || !mission.outcome) return "";
+    const losses = mission.count - mission.player;
+    if (mission.army) {
+      for (const id of combat2.unitIds) state.units[id] -= mission.army[id] - mission.playerUnits[id];
+    } else state.units.spear -= losses;
+    const target = combat2.targets[mission.targetId];
+    let conquest = "";
+    if (!mission.convoy && mission.outcome === "win" && target.yield && !Object.hasOwn(state.territory, mission.targetId)) {
+      state.territory[mission.targetId] = mission.end;
+      mission.conquest = "已占领";
+      conquest = " · 资源地已占领";
+    }
+    if (!mission.convoy && mission.outcome === "win" && target.campaign) {
+      state.campaign[mission.targetId] = true;
+      mission.conquest = "战区告捷";
+      conquest = " · 全军攻击 +5%";
+    }
+    if (target.firstTickets && mission.outcome === "win" && !state.eliteVictories[mission.targetId]) {
+      state.eliteVictories[mission.targetId] = true;
+      mission.loot.elite = (mission.loot.elite || 0) + target.firstTickets;
+      mission.conquest = target.veteran === "sanying" ? "首胜 · 濡须破阵" : "精英首胜";
+      conquest += " · " + mission.conquest;
+    }
+    if (((_a = mission.crossing) == null ? void 0 : _a.stage) === "final" && mission.outcome === "win" && ((_b = state.crossing) == null ? void 0 : _b.route) === mission.crossing.route && !state.crossing.cleared) {
+      state.crossing.cleared = true;
+      state.crossing.collected = mission.end;
+      conquest += " · 横江粮船恢复通航";
+    }
+    state.wallet.troops -= losses;
+    casualties(state, mission, mission.targetId === "rival" ? "pk" : target.campaign ? "siege" : target.elite || mission.targetId === "shu-pass" ? "elite" : mission.targetId === "bandits" || target.level === 1 ? "newbie" : "ordinary", mission.end);
+    if (mission.road) {
+      state.roadGrain += mission.road.grain;
+      conquest += " · " + roadResult(mission);
+    }
+    if (mission.commander) {
+      const base = (mission.outcome === "win" ? 22 : 10) + (target.level || 0) * 3 + (target.campaign ? 10 : 0) + (((_c = mission.pact) == null ? void 0 : _c.xp) || 0);
+      const team = ((_d = mission.team) == null ? void 0 : _d.length) ? mission.team : [mission.commander];
+      mission.awards = team.map((h, i) => {
+        var _a2;
+        return { index: h.index, name: h.name, xp: (i ? Math.floor(base / 2) : base) + (((_a2 = mission.road) == null ? void 0 : _a2.merit) || 0) };
+      });
+      mission.xp = mission.awards[0].xp;
+      for (const h of mission.awards) addExperience(h.index, h.xp);
+    }
+    for (const [id, amount] of Object.entries(mission.loot)) state.wallet[id] += amount;
+    if (((_e = mission.convoy) == null ? void 0 : _e.route) === "ridge") state.ridgeCavalry = cavalryHeavy(mission);
+    if (mission.convoy && mission.outcome === "win" && state.bridge === "quiet") {
+      state.bridge = "pending";
+      conquest += " · 山雨断栈，请至汉中驿站议事";
+    }
+    dailyProgress("fought", now);
+    state.reports = [mission, ...state.reports].slice(0, 12);
+    state.mission = null;
+    return complete((((_f = mission.convoy) == null ? void 0 : _f.name) || target.name) + " · " + combat2.outcomes[mission.outcome] + " · " + (mission.player ? "归营 " + mission.player + " 人" : "队伍已全军覆没") + conquest + (mission.commander ? " · " + mission.commander.name + "战功 +" + mission.xp : "") + " · 战报已存档");
+  }
+  const game = { get freight() {
+    return freight$1;
+  }, syncRules, mobilize, freeBeds, quote, enqueue, heal, healCost, refill, retrain, restorePlan, marchFood, startJourney, journeyOrder, wearRelic, marchGrid, issueGrid, weeklyGrid, weeklyOrder, orderedOfficers, expeditionTeams, saveExpeditionTeam, choosePreparationTeam, assignedPreparationTeam, militaryNews, resolveNews, eastWeek, weeklyFight, officerGrowth, commandGrowth, campaignTarget, crossingOrder, collectPreparation, savePreparation, adjustPreparation, confirmPreparation, trainPreparation, preparationBatch, commandLimit, commandText, production, supplyPeriod, scoutRoute, convoyUnlocked, startConvoy, chooseBridge, restore, clockNow, exchange, reconcile, probabilities, alliance, resources, buildings, maxBuildingLevel, heroes, tasks, state, canAfford, jobSpec, troopCap, work, upgrade, draw, station, heroRecord, development, develop, commandProfile, guideStep, guideAct, finishGuide, showRecovery, deploy, settleBattle, controlled, regionalEvents, regionalPact, chooseRegionPact, frontPreference, frontPlan, expeditionGoals, claimExpedition, campaignLock, supplyYield, supply, collectSupply, get saveAvailable() {
+    return saveAvailable;
+  } };
+  if (publish) globalThis.Sanguo = game;
+  return game;
 }
 const minute = 6e4;
 const zones = {
@@ -3165,17 +3418,17 @@ function spawn(w, n, at, random) {
   n.due = 0;
   n.paidDamage = 0;
   delete n.rally;
-  n.hp = kinds[n.kind].hp;
+  n.hp = w.version === 2 ? { raider: 800, brigand: 2e3, rebel: 5500, vanguard: 12e3, chief: 4e4 }[n.kind] : kinds[n.kind].hp;
   n.max = n.hp;
   n.owner = null;
   n.contributions = {};
   n.deadline = 0;
 }
-function newWorld(now, random) {
-  const w = { version: 1, nodes: [], marches: {}, mail: {}, daily: {}, serial: 0, events: [] };
+function newWorld(now, random, version = 1) {
+  const w = { version, nodes: [], marches: {}, mail: {}, daily: {}, serial: 0, events: [] };
   const slots = { west: ["raider", "brigand", "rebel"], central: ["raider", "rebel", "vanguard"], east: ["brigand", "vanguard", "chief"] };
   for (const [zone, list] of Object.entries(slots)) for (const kind of list) {
-    const n = { id: zone + "-" + kind, zone, kind, generation: 0 };
+    const n = { id: zone + "-" + kind, zone, kind, generation: 0, large: w.version === 2 };
     w.nodes.push(n);
     spawn(w, n, now, random);
     if (kind === "chief") {
@@ -3240,7 +3493,7 @@ function route(node, army) {
     to: node.geo,
     path,
     distance: Math.round(length * 100),
-    cost: Math.ceil(3 + length * 0.9 + size * 0.18),
+    cost: Math.ceil(node.large ? size * (0.02 + length * 3e-3) : 3 + length * 0.9 + size * 0.18),
     travel: Math.ceil((5 + length * 1.5) / speed) * 1e3
   };
 }
@@ -3260,7 +3513,7 @@ function plan(node, army, now, opponent) {
   return r;
 }
 function validParty(game, army, form, ids) {
-  return army && Object.keys(army).length === 4 && unitIds.every((k) => Number.isInteger(army[k]) && army[k] >= 0 && army[k] <= game.state.units[k]) && count(army) >= 6 && formations.includes(form) && Array.isArray(ids) && ids.length <= 3 && new Set(ids).size === ids.length && ids.every((i) => Number.isInteger(i) && game.state.owned.includes(i));
+  return army && Object.keys(army).length === 4 && unitIds.every((k) => Number.isInteger(army[k]) && army[k] >= 0 && army[k] <= game.state.units[k]) && count(army) >= (game.state.armyVersion === 2 ? 300 : 6) && formations.includes(form) && Array.isArray(ids) && ids.length <= 3 && new Set(ids).size === ids.length && ids.every((i) => Number.isInteger(i) && game.state.owned.includes(i));
 }
 function send(w, who, mail) {
   (w.mail[who] || (w.mail[who] = [])).push(mail);
@@ -3271,14 +3524,20 @@ function rarityRate(w, who, at) {
   w.daily[who] = record;
   return record.wins++ < 3 ? 1 : 0.25;
 }
-function commonReward(town2, size) {
+function commonReward(town2, size, large = false) {
+  if (large) {
+    const reward = scaled(commonReward(town2, size / 150));
+    reward.recruits *= 50;
+    return reward;
+  }
   const over = town2 >= 5 || size > 18;
   return { food: over ? 6 : 32, wood: over ? 3 : 18, recruits: over ? 0 : 2, xp: over ? 2 : 10 };
 }
 function victory(w, m, n, at, tier) {
-  if (tier === "common") return commonReward(m.town, m.initialCount);
+  if (tier === "common") return commonReward(m.town, m.initialCount, n.large);
   const rate = rarityRate(w, m.who, at);
-  return { wood: Math.floor(70 * rate), stone: Math.floor(55 * rate), iron: Math.max(1, Math.floor(4 * rate)), xp: Math.floor(24 * rate) };
+  const factor = n.large ? 10 : 1;
+  return { wood: Math.floor(70 * factor * rate), stone: Math.floor(55 * factor * rate), iron: Math.max(1, Math.floor(4 * rate)), xp: Math.floor(24 * rate) };
 }
 function elitePayout(w, n, at) {
   const entries = Object.entries(n.contributions), total = entries.reduce((s, [, e]) => s + e.damage, n.paidDamage || 0);
@@ -3296,9 +3555,9 @@ function bossPayout(w, n, last, at) {
       text: "黑山首领 · 贡献 " + v.damage + " / " + sum2 + (tail ? " · 尾刀" : ""),
       team: v.team,
       reward: {
-        food: 12,
-        wood: Math.floor(180 * share * rate),
-        stone: Math.floor(120 * share * rate),
+        food: n.large ? 120 : 12,
+        wood: Math.floor((n.large ? 1800 : 180) * share * rate),
+        stone: Math.floor((n.large ? 1200 : 120) * share * rate),
         tokens: Math.max(1, Math.floor(6 * share * rate)) + (tail ? 1 : 0),
         xp: Math.floor((10 + 60 * share + (tail ? 10 : 0)) * rate)
       }
@@ -3309,7 +3568,7 @@ function huntState(s) {
   return s.hunt || (s.hunt = { active: null, iron: 0, tokens: 0, history: [], scouts: {} });
 }
 function deliver(w, who, game) {
-  var _a, _b;
+  var _a, _b, _c;
   const mail = w.mail[who];
   if (!(mail == null ? void 0 : mail.length)) return false;
   const s = game.state, h = huntState(s);
@@ -3322,7 +3581,11 @@ function deliver(w, who, game) {
       s.wallet.troops -= v;
     }
     for (const key2 of ["food", "wood", "stone"]) s.wallet[key2] += r[key2] || 0;
-    const recruits = Math.min(r.recruits || 0, Math.max(0, game.troopCap() - s.wallet.troops));
+    if (s.armyVersion === 2 && ((_b = letter.reports) == null ? void 0 : _b.length)) s.lastArmy = { ...letter.reports[0].army };
+    if (s.armyVersion === 2) for (const report2 of letter.reports || []) {
+      casualties(s, report2, report2.duel ? "pk" : report2.encounter === "elite" ? "elite" : "ordinary", report2.end);
+    }
+    const recruits = Math.min(r.recruits || 0, s.armyVersion === 2 ? game.freeBeds() : Math.max(0, game.troopCap() - s.wallet.troops));
     s.units.spear += recruits;
     s.wallet.troops += recruits;
     h.iron += r.iron || 0;
@@ -3332,7 +3595,7 @@ function deliver(w, who, game) {
       p.xp += r.xp;
       s.heroProgress[hero.index] = p;
     }
-    if ((_b = letter.reports) == null ? void 0 : _b.length) {
+    if ((_c = letter.reports) == null ? void 0 : _c.length) {
       const duels = letter.reports.filter((report2) => report2.duel).length;
       letter.reports.forEach((report2, i) => {
         var _a2;
@@ -3403,7 +3666,7 @@ function rallyView(w, who, h, now) {
 }
 function fightPair(w, n, first, at, random, report2, retreat2, targetOf2) {
   const host = w.marches[first.leader], guest2 = w.marches[host.peer], parties = [host, guest2], tier = kinds[n.kind].tier;
-  const pool = Math.min(n.hp, tier === "boss" ? 32 : n.hp), before = n.hp;
+  const pool = Math.min(n.hp, tier === "boss" ? n.large ? 2e4 : 32 : n.hp), before = n.hp;
   const fronts = [Math.ceil(pool / 2), Math.floor(pool / 2)];
   const results = parties.map((m, i) => {
     const r = report2(m, targetOf2(n, fronts[i]), at, random);
@@ -3413,12 +3676,12 @@ function fightPair(w, n, first, at, random, report2, retreat2, targetOf2) {
   const total = results.reduce((s, r) => s + r.damage, 0);
   n.hp -= total;
   n.paidDamage = (n.paidDamage || 0) + total;
-  const rows = parties.map((m, i) => {
+  const rows2 = parties.map((m, i) => {
     var _a;
     const { damage, report: r } = results[i];
     let reward = {};
     if (damage) {
-      const full = tier === "boss" ? { wood: 180, stone: 120, tokens: 6, xp: 60 } : victory(w, m, n, at, tier);
+      const full = tier === "boss" ? { wood: n.large ? 1800 : 180, stone: n.large ? 1200 : 120, tokens: 6, xp: 60 } : victory(w, m, n, at, tier);
       const rate = tier === "boss" ? rarityRate(w, m.who, at) : 1;
       for (const [k, v] of Object.entries(full)) {
         if (k === "recruits" || k === "xp" && !m.team.length) continue;
@@ -3431,8 +3694,8 @@ function fightPair(w, n, first, at, random, report2, retreat2, targetOf2) {
     return { no: m.no, commander: ((_a = m.team[0]) == null ? void 0 : _a.name) || "守备队", count: m.initialCount, damage, loss: m.initialCount - count(m.army), reward };
   });
   for (const [i, m] of parties.entries()) {
-    results[i].report.joint = { id: host.id, name: kinds[n.kind].name, before, after: n.hp, rows, self: m.no };
-    retreat2(w, m, at, "双军合报 · " + kinds[n.kind].name + " · 击退 " + total + " 人", rows[i].reward);
+    results[i].report.joint = { id: host.id, name: kinds[n.kind].name, before, after: n.hp, rows: rows2, self: m.no };
+    retreat2(w, m, at, "双军合报 · " + kinds[n.kind].name + " · 击退 " + total + " 人", rows2[i].reward);
   }
   delete n.rally;
   n.owner = null;
@@ -3463,6 +3726,7 @@ function report(m, target, at, random) {
     battle = campaignGrid(combat(), "bandits", target, m.formation, m.army, m.team, at, m.bonus, null);
     if (!resolveGrid(battle, { start: at, round: 1, finish: true }, at)) throw Error("野战军令未完成");
   } else battle = combat().create(count(m.army), m.formation, "bandits", at, random, m.bonus, { ...m.army }, m.team, null, target);
+  battle.encounter = target.tier;
   battle.wild = { name: target.name, kind: target.kind || "野外遭遇", terrain: target.terrain };
   m.army = { ...battle.playerUnits };
   return battle;
@@ -3541,7 +3805,7 @@ function duel(w, m, def, n, at, random) {
 function resolveWild(w, m, n, at, random) {
   if (n.generation !== m.generation || n.status === "cooldown") return retreat(w, m, at, "其他部队已清除此处", compensation(m));
   const tier = kinds[n.kind].tier;
-  const hp = tier === "boss" ? Math.min(16, n.hp) : n.hp;
+  const hp = tier === "boss" ? Math.min(n.large ? 1e4 : 16, n.hp) : n.hp;
   const battle = report(m, targetOf(n, hp), at, random);
   m.reports.push(battle);
   const damage = hp - battle.enemy;
@@ -3689,7 +3953,7 @@ function worldCommand(w, who, game, op, args, now, random = Math.random) {
   if (op === "wildJoin" && (!host || host.id !== h.invitation || host.node !== id || host.generation !== generation || host.who === who)) return "约战已变，请重新核对约战码";
   if (!n || n.generation !== generation || n.status === "cooldown" || !sight(h, n, now, w, who)) return "军情已变，请重新侦察";
   if (h.active || s.mission) return "已有部队在外";
-  if (!validParty(game, army, form, ids)) return "请核对编队，至少需要 6 名士兵";
+  if (!validParty(game, army, form, ids)) return "请核对编队，至少需要 " + (n.large ? 300 : 6) + " 名士兵";
   if (count(army) > game.commandLimit(ids)) return "超过统兵上限，" + game.commandText(ids);
   if (n.rally) return "该营已由双军接战";
   if (rally && !canAssemble(w, n)) return "该营已有来军或余敌不足两人，请另选目标";
@@ -3758,9 +4022,9 @@ function worldView(w, who, game, now, army, opponent) {
       until: n.status === "cooldown" ? n.due : engaged.length ? Math.min(...engaged.map((m) => m.due)) : 0,
       owner: n.owner,
       canRally: canAssemble(w, n),
-      defenders: combat().defendingArmy(targetOf(n, k.tier === "boss" ? Math.min(16, n.hp) : n.hp)),
+      defenders: combat().defendingArmy(targetOf(n, k.tier === "boss" ? Math.min(n.large ? 1e4 : 16, n.hp) : n.hp)),
       preview: preview(w, h, who, n, army, now, opponent),
-      reward: k.tier === "common" ? commonReward(game.state.levels.town, count(army)) : null,
+      reward: k.tier === "common" ? commonReward(game.state.levels.town, count(army), n.large) : null,
       contribution: ((_a = n.contributions[who]) == null ? void 0 : _a.damage) || 0,
       deadline: n.deadline
     });
@@ -3795,12 +4059,20 @@ function worldView(w, who, game, now, army, opponent) {
   };
 }
 initBattle();
-function openGame(state) {
+function openGame(state, freshArmy = false) {
   return initGame({ read: () => state ? JSON.stringify(state) : null, write: () => {
-  } }, false);
+  } }, false, freshArmy);
 }
 function command(game, op, args, random, now = Date.now()) {
   switch (op) {
+    case "mobilize":
+    case "heal":
+    case "retrain":
+      return game[op](...args);
+    case "enqueue":
+      return game.enqueue(args[0], args[1], now);
+    case "refill":
+      return game.refill(now);
     case "wearRelic":
       return game.wearRelic(...args);
     case "journeyOrder":

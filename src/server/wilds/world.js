@@ -25,6 +25,7 @@ function report(m,target,at,random){
     battle=campaignGrid(combat(),'bandits',target,m.formation,m.army,m.team,at,m.bonus,null);
     if(!resolveGrid(battle,{start:at,round:1,finish:true},at))throw Error('野战军令未完成');
   }else battle=combat().create(count(m.army),m.formation,'bandits',at,random,m.bonus,{...m.army},m.team,null,target);
+  battle.encounter=target.tier;
   battle.wild={name:target.name,kind:target.kind||'野外遭遇',terrain:target.terrain};
   m.army={...battle.playerUnits};
   return battle;
@@ -66,7 +67,7 @@ function duel(w,m,def,n,at,random){
 function resolveWild(w,m,n,at,random){
   if(n.generation!==m.generation||n.status==='cooldown')return retreat(w,m,at,'其他部队已清除此处',compensation(m));
   const tier=kinds[n.kind].tier;
-  const hp=tier==='boss'?Math.min(16,n.hp):n.hp;
+  const hp=tier==='boss'?Math.min(n.large?10000:16,n.hp):n.hp;
   const battle=report(m,targetOf(n,hp),at,random);m.reports.push(battle);
   const damage=hp-battle.enemy;n.hp-=damage;
   if(damage){
@@ -185,7 +186,7 @@ export function worldCommand(w,who,game,op,args,now,random=Math.random){
   if(op==='wildJoin'&&(!host||host.id!==h.invitation||host.node!==id||host.generation!==generation||host.who===who))return '约战已变，请重新核对约战码';
   if(!n||n.generation!==generation||n.status==='cooldown'||!sight(h,n,now,w,who))return '军情已变，请重新侦察';
   if(h.active||s.mission)return '已有部队在外';
-  if(!validParty(game,army,form,ids))return '请核对编队，至少需要 6 名士兵';
+  if(!validParty(game,army,form,ids))return '请核对编队，至少需要 '+(n.large?300:6)+' 名士兵';
   if(count(army)>game.commandLimit(ids))return '超过统兵上限，'+game.commandText(ids);
   if(n.rally)return '该营已由双军接战';
   if(rally&&!canAssemble(w,n))return '该营已有来军或余敌不足两人，请另选目标';
@@ -212,8 +213,8 @@ export function worldView(w,who,game,now,army,opponent){
     const k=kinds[n.kind],engaged=Object.values(w.marches).filter(m=>m.node===n.id&&['prepare','fight'].includes(m.phase));
     view.push({id:n.id,zone:n.zone,generation:n.generation,kind:n.kind,name:k.name,tier:k.tier,formation:k.formation,terrain:k.terrain,
       geo:n.geo,hp:n.hp,max:n.max,status:n.status,until:n.status==='cooldown'?n.due:engaged.length?Math.min(...engaged.map(m=>m.due)):0,
-      owner:n.owner,canRally:canAssemble(w,n),defenders:combat().defendingArmy(targetOf(n,k.tier==='boss'?Math.min(16,n.hp):n.hp)),preview:preview(w,h,who,n,army,now,opponent),
-      reward:k.tier==='common'?commonReward(game.state.levels.town,count(army)):null,
+      owner:n.owner,canRally:canAssemble(w,n),defenders:combat().defendingArmy(targetOf(n,k.tier==='boss'?Math.min(n.large?10000:16,n.hp):n.hp)),preview:preview(w,h,who,n,army,now,opponent),
+      reward:k.tier==='common'?commonReward(game.state.levels.town,count(army),n.large):null,
       contribution:n.contributions[who]?.damage||0,deadline:n.deadline});
   }
   const boss=w.nodes.find(n=>n.kind==='chief');

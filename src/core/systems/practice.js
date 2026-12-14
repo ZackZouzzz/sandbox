@@ -36,7 +36,7 @@ export function createPractice(battle){
     }
   }
   function ready(){
-    return Object.values(sides).every(d=>battle.total(d.army)>=battle.MIN_TROOPS&&battle.total(d.army)<=practiceLimit);
+    return Object.values(sides).every(d=>battle.total(d.army)>=6&&battle.total(d.army)<=practiceLimit);
   }
   function fight(){
     if(!ready())return null;

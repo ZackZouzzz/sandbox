@@ -1,3 +1,4 @@
+import {lossNote} from './muster'
 import {relicText,seals} from '../core/systems/journey-data'
 import {jointLines} from '../core/systems/joint-report'
 import {frontField} from '../render/campaign-art'
@@ -381,7 +382,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         const awards=receipt.awards?.map(h=>h.name+' +'+h.xp).join('　')
         const reward=Object.entries(receipt.loot).map(([k,v])=>globalThis.Sanguo.resources[k][0]+' +'+v).join('　')
         html+='<p id="grid-receipt"><b>'+(awards||receipt.wild?'已归营':'归营后结算')+'</b> · '+(receipt.wild?.name||receipt.conquest||'九宫出征')+(receipt.grid.timeout?' · 超时托管':'')+
-          (reward?'<br>'+reward:'')+(awards?'<br>战功　'+awards:'')+'</p>'
+          (reward?'<br>'+reward:'')+(awards?'<br>战功　'+awards:'')+'</p>'+lossNote(receipt)
       }
       const worn=state.units.slice(0,3).filter(u=>u.relic)
       if(worn.length)html+='<p>随身宝物 · '+worn.map(u=>u.name+'「'+u.relic.name+'」').join('、')+'</p>'

@@ -1,3 +1,4 @@
+import {assigned} from './mobilization'
 import officers from '../../data/officers.json'
 import {Formation as G} from './grid'
 import {teamBonds} from './grid-skills'
@@ -10,13 +11,14 @@ export const gridDeadline=300000
 const returnTime=3500
 // Real armies are not rounded to exercise batches. Draw three detachments
 // from the stock, then retain every remaining soldier in their original type.
-function detach(army,team){
+function detach(army,team,strength){
   const pool={...army},size=Math.max(1,Math.round(count(pool)*.15))
   const leaders=[0,1,2].map(i=>{
+    const body=strength?Math.max(1,Math.round(strength[i].size*.45)):size
     const hero=team[i],profile=generals[hero?.asset]
-    const type=profile&&pool[profile.affinity]>=size?profile.affinity:Object.keys(troops).sort((a,b)=>pool[b]-pool[a])[0]
+    const type=profile&&pool[profile.affinity]>=body?profile.affinity:Object.keys(troops).sort((a,b)=>pool[b]-pool[a])[0]
     // A shared camp can have only one or two defenders left after another party hits it.
-    const max=Math.min(size,pool[type],Math.max(1,count(pool)-(2-i)))
+    const max=Math.min(body,pool[type],Math.max(1,count(pool)-(2-i)))
     pool[type]-=max
     if(hero){
       const baseline=officers[hero.index].skills[0].amount
@@ -26,12 +28,25 @@ function detach(army,team){
     const [name,skill,shape]=regiments[type]
     return {name:name+'甲乙丙'[i],skill,shape,key:type,type,max,npc:true,level:1}
   })
+  if(strength){
+    // Pool the line regiments only after allocating every soldier to a commander.
+    const remainder={...pool}
+    leaders.forEach((u,i)=>{
+      const share=strength[i],line={}
+      let need=share.size-u.max
+      for(const k of Object.keys(remainder)){
+        line[k]=Math.min(need,remainder[k]);remainder[k]-=line[k];need-=line[k]
+      }
+      u.command={...share,line}
+    })
+  }
   return [...leaders,...Object.entries(troops).map(([key,name])=>({key,type:key,name,max:pool[key]}))]
 }
 export function campaignGrid(b,targetId,target,formation,army,team,now,bonus,pact){
   const enemyArmy=b.defendingArmy(target),foes=target.opposition||[]
   const bonds=(list,army)=>teamBonds({team:list.map(h=>h.asset),army})
-  const opening=G.assemble([detach(army,team),detach(enemyArmy,foes)],[bonds(team,army),bonds(foes,enemyArmy)],
+  const strength=team.length===3&&count(army)>=300?assigned(team,count(army)):null
+  const opening=G.assemble([detach(army,team,strength),detach(enemyArmy,foes)],[bonds(team,army),bonds(foes,enemyArmy)],
     [deployment(formation),deployment(target.formation)])
   opening.field=fieldRules(b,target,team,army,formation,bonus,pact)
   const arrive=now+Math.round(target.march*(1-(pact?.travel||0)))

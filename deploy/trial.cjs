@@ -17,7 +17,7 @@ const engine = require('./engine/game.cjs');
 const directory = process.env.SANGUO_TRIAL_DIR || path.join(__dirname,'trial-accounts');
 const corridor=require('./corridor.cjs');
 const identity=require('./identity.cjs');
-const sizes={startJourney:4,journeyOrder:1,wearRelic:2,marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,weeklyGrid:5,weeklyOrder:1,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
+const sizes={mobilize:0,enqueue:2,refill:0,heal:0,retrain:3,startJourney:4,journeyOrder:1,wearRelic:2,marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,weeklyGrid:5,weeklyOrder:1,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
 const starts=new Map();
 const random=()=>crypto.randomBytes(4).readUInt32BE(0)/4294967296;
 function reply(res,status,data,headers){
@@ -31,6 +31,10 @@ function valid(op,a){
   if(a.length!==sizes[op]&&!gridHunt&&!(op==='deploy'&&a.length===6&&a[0]==='sanying'&&['volley','fire','wall'].includes(a[5])))return false;
   const idx=x=>Number.isInteger(x)&&x>=0&&x<20;
   const str=x=>typeof x==='string'&&/^[a-z][a-z0-9-]{0,39}$/.test(x);
+  const unit=x=>['spear','bow','horse','engineer'].includes(x);
+  const amount=x=>Number.isSafeInteger(x)&&x>0&&x<=100000;
+  if(op==='enqueue')return unit(a[0])&&amount(a[1]);
+  if(op==='retrain')return unit(a[0])&&unit(a[1])&&amount(a[2]);
   if(op==='wearRelic')return idx(a[0])&&(a[1]===null||str(a[1]));
   if(op==='startJourney')return str(a[0])&&str(a[1])&&validArmy(a[2])&&Array.isArray(a[3])&&a[3].length===3&&a[3].every(idx);
   if(op==='marchGrid')return str(a[0])&&str(a[1])&&validArmy(a[2])&&Array.isArray(a[3])&&a[3].length===3&&a[3].every(idx)&&
@@ -72,7 +76,7 @@ function valid(op,a){
   return a.every(str);
 }
 function validArmy(a){
-  return a && typeof a==='object' && Object.keys(a).length===4 && ['spear','bow','horse','engineer'].every(k=>Number.isSafeInteger(a[k])&&a[k]>=0&&a[k]<=10000);
+  return a && typeof a==='object' && Object.keys(a).length===4 && ['spear','bow','horse','engineer'].every(k=>Number.isSafeInteger(a[k])&&a[k]>=0&&a[k]<=15000);
 }
 function store(file,record){
   const temp=file+'.next';
@@ -103,7 +107,7 @@ function handle(req,res,body){
     const limit=starts.get(ip)||{time:now,count:0};if(limit.count>=12)return reply(res,429,{error:'稍后再创建试玩账户'});
     limit.count++;starts.set(ip,limit);
     const token=crypto.randomBytes(32).toString('hex');file=filename(token);
-    const game=engine.openGame(null);game.reconcile();
+    const game=engine.openGame(null,body.armyVersion===2);game.reconcile();
     record={roleId:identity.roleId(file),state:game.state,revision:0,receipts:[]};store(file,record);
     return reply(res,200,present(record),identity.cookie(req,token));
   }
@@ -118,8 +122,8 @@ function handle(req,res,body){
   const isView=body.op==='wildView',wildOp=['wildInvite','wildJoin','wildLocate','wildCancel','wildScout','wildTrade','wildDispatch'].includes(body.op);
   if(isView&&(!Array.isArray(body.args)||body.args.length!==2||!validArmy(body.args[0])||!(body.args[1]===null||/^m[0-9]{1,15}$/.test(body.args[1]))))return reply(res,400,{error:'编队预览无效'});
   const now=Date.now();
-  const existing=(isView||wildOp||record.state.hunt||body.op==='sync'||body.op==='start')&&corridor.world(folder);
-  const world=existing||((wildOp||isView)&&engine.newWorld(now,random));
+  const existing=(isView||wildOp||record.state.hunt||body.op==='sync'||body.op==='start')&&corridor.world(folder,record.state.armyVersion);
+  const world=existing||((wildOp||isView)&&engine.newWorld(now,random,record.state.armyVersion));
   if(world){
     const advanced=engine.advance(world,now,random);
     const delivered=engine.deliver(world,owner,game);
@@ -139,6 +143,7 @@ function handle(req,res,body){
   const target=body.op==='deploy' && Object.hasOwn(engine.shudaoSites,body.args[0]) && engine.shudaoSites[body.args[0]];
   const slots=target && corridor.slots(folder);
   const blocked=target && engine.departureBlock(body.args[0],slots,now,target.march);
+  if(body.op==='mobilize'&&world&&world.nodes.some(n=>n.contributions[owner]))return reply(res,200,present(record,'仍有野战贡献待结算，请结算后再切换'));
   const msg=wildOp?engine.worldCommand(world,owner,game,body.op,body.args,now,random):blocked||engine.command(game,body.op,body.args,random,now)||'';
   const m=game.state.mission;
   const reserved=target&&!blocked&&msg&&m&&m.targetId===body.args[0]&&m.start===now;

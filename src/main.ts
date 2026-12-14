@@ -16,7 +16,7 @@ import './ui/mobile.css'
 async function start(){
   await synchronizeClock()
   initBattle()
-  const game=await withSaveLock(()=>initGame())
+  const game=await withSaveLock(()=>initGame(undefined,true,true))
   if(wantsCloud()){
     try{await attachCloud(game)}
     catch {
@@ -27,6 +27,7 @@ async function start(){
       return
     }
   }
+  game.syncRules()
   initMedia()
   initAudio()
   initDetailedView()

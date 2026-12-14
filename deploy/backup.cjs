@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const checksum=text=>crypto.createHash('sha256').update(text).digest('hex');
-const safe=name=>/^(?:(?:sessions|bindings)\/)?[0-9a-f]{64}\.json$/.test(name)||/^shudao\/(?:slots|wilds|pending)\.json$/.test(name);
+const safe=name=>/^(?:(?:sessions|bindings)\/)?[0-9a-f]{64}\.json$/.test(name)||/^shudao\/(?:slots|wilds|wilds-v2|pending)\.json$/.test(name);
 function snapshot(folder,vault,kind=false,now=new Date()){ 
   if(!fs.existsSync(folder))return null;
   fs.mkdirSync(vault,{recursive:true,mode:0o700});

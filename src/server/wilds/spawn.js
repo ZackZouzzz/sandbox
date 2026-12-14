@@ -29,13 +29,13 @@ function locate(w,n,random){
 }
 export function spawn(w,n,at,random){
   n.geo=locate(w,n,random);n.generation++;n.status='idle';n.born=at;n.due=0;
-  n.paidDamage=0;delete n.rally;n.hp=kinds[n.kind].hp;n.max=n.hp;n.owner=null;n.contributions={};n.deadline=0;
+  n.paidDamage=0;delete n.rally;n.hp=w.version===2?{raider:800,brigand:2000,rebel:5500,vanguard:12000,chief:40000}[n.kind]:kinds[n.kind].hp;n.max=n.hp;n.owner=null;n.contributions={};n.deadline=0;
 }
-export function newWorld(now,random){
-  const w={version:1,nodes:[],marches:{},mail:{},daily:{},serial:0,events:[]};
+export function newWorld(now,random,version=1){
+  const w={version,nodes:[],marches:{},mail:{},daily:{},serial:0,events:[]};
   const slots={west:['raider','brigand','rebel'],central:['raider','rebel','vanguard'],east:['brigand','vanguard','chief']};
   for(const [zone,list] of Object.entries(slots))for(const kind of list){
-    const n={id:zone+'-'+kind,zone,kind,generation:0};w.nodes.push(n);spawn(w,n,now,random);
+    const n={id:zone+'-'+kind,zone,kind,generation:0,large:w.version===2};w.nodes.push(n);spawn(w,n,now,random);
     if(kind==='chief'){n.status='cooldown';n.due=now+5*minute;}
   }
   return w;

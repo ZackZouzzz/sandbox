@@ -18,7 +18,7 @@ export function optimizeRoster(battle,stock,seed,total,rate){
     const value=rate(candidate);
     if(value>score){best=candidate;score=value;}
   }
-  for(const step of [8,3,1]){
+  for(const step of (total>=300?[800,300,100,25,1]:[8,3,1])){
     for(let pass=0;pass<4;pass++){
       let improved=false;
       for(const from of units)for(const to of units){

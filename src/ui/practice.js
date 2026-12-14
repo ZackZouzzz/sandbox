@@ -26,7 +26,7 @@ export function initPractice(){
       '<div class="practice-select"><label>'+label+'阵型<select data-setting="formation">'+options(Object.entries(battle.formations).map(([id,f])=>[id,f.name]),d.formation)+'</select></label></div>'+
       '<h3>'+label+'配兵　'+total+' / '+practiceLimit+'</h3><div class="practice-actions">'+Object.entries(practicePresets).map(([id,p])=>button('preset',p.name,id)).join('')+'</div>'+
       battle.unitIds.map(k=>'<div class="practice-unit"><span>'+battle.unitTypes[k].name+'　'+d.army[k]+'</span>'+button('minus','−5',k,d.army[k]===0)+button('plus','＋5',k,total===practiceLimit)+'</div>').join('')+
-      '<p>每次调动 5 人，编满时先减兵再换兵种。相同配置可复现同一战局。</p><div class="practice-actions">'+button('fight','开始演武','',!practice.ready())+(!practice.ready()?'双方兵力均须达到 '+battle.MIN_TROOPS+' 人。':'')+(practice.last?button('review','上场复盘'):'')+'</div>';
+      '<p>每次调动 5 人，编满时先减兵再换兵种。相同配置可复现同一战局。</p><div class="practice-actions">'+button('fight','开始演武','',!practice.ready())+(!practice.ready()?'双方兵力均须达到 6 人。':'')+(practice.last?button('review','上场复盘'):'')+'</div>';
   }
   function review(){
     const r=practice.last,analysis=practiceAnalysis(battle,r,reviewSide);

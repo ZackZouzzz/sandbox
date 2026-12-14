@@ -40,7 +40,7 @@ export function rallyView(w,who,h,now){
 // A pair attacks separate wings of the same remaining garrison. Both reports use real combat rolls.
 export function fightPair(w,n,first,at,random,report,retreat,targetOf){
   const host=w.marches[first.leader],guest=w.marches[host.peer],parties=[host,guest],tier=kinds[n.kind].tier;
-  const pool=Math.min(n.hp,tier==='boss'?32:n.hp),before=n.hp;
+  const pool=Math.min(n.hp,tier==='boss'?(n.large?20000:32):n.hp),before=n.hp;
   const fronts=[Math.ceil(pool/2),Math.floor(pool/2)];
   const results=parties.map((m,i)=>{
     const r=report(m,targetOf(n,fronts[i]),at,random);m.reports.push(r);
@@ -51,7 +51,7 @@ export function fightPair(w,n,first,at,random,report,retreat,targetOf){
   const rows=parties.map((m,i)=>{
     const {damage,report:r}=results[i];let reward={};
     if(damage){
-      const full=tier==='boss'?{wood:180,stone:120,tokens:6,xp:60}:victory(w,m,n,at,tier);
+      const full=tier==='boss'?{wood:n.large?1800:180,stone:n.large?1200:120,tokens:6,xp:60}:victory(w,m,n,at,tier);
       const rate=tier==='boss'?rarityRate(w,m.who,at):1;
       // Joint loot is supplies and merit; it never depends on the other city's free barracks space.
       for(const [k,v] of Object.entries(full)){

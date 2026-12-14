@@ -17,7 +17,7 @@ export function initRedLab(b,view){
       (lab.scenario.id==='huochuan'?buttons('从原队快速配兵',button('preset','配弓兵截火','volley')+button('preset','配工兵断缆','cable')):'')+
       buttons('阵型',Object.entries(b.formations).map(([k,f])=>button('formation',f.name,k,k===lab.formation)).join(''))+
       buttons('从哪个兵种调出',b.unitIds.map(k=>button('donor',b.unitTypes[k].short+' '+lab.army[k],k,k===lab.donor)).join(''))+
-      buttons('每次调动',[1,5].map(k=>button('amount',k+' 人',k,k===lab.amount)).join(''))+
+      buttons('每次调动',lab.increments.map(k=>button('amount',k+' 人',k,k===lab.amount)).join(''))+
       buttons('换成哪个兵种',transfers)+button('fight','用 B 再打'+lab.scenario.name,'',true)+(lab.scenario.id==='huochuan'?prepareButton(lab.formation,lab.army,lab.a.team):'')+
       (lab.b?'<div class="red-result" aria-live="polite"><strong>'+redDelta(lab.a,lab.b)+'</strong><p>'+redLosses(lab.a,lab.b).join('<br>')+'</p>'+card(lab.b,'B 改编队','b')+'</div>':'')+
       (lab.samples.length>1?'<section><h3>各打法最近一次实测</h3>'+lab.samples.map(r=>'<p>'+sampleSummary(b,r)+'</p>').join('')+'</section>':'');

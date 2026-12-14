@@ -49,6 +49,7 @@ export async function attachCloud(game) {
   let revision=0,clockOffset=0;
   const apply=data=>{
     if(game.cloudIdentity&&data.identity&&game.cloudIdentity.id!==data.identity.id){location.reload();throw Error('云端角色已切换');}
+    if(game.cloudIdentity&&game.state.armyVersion!==data.state.armyVersion){location.reload();throw Error('军制已切换');}
     const previous=game.cloudIdentity?game.state.mission:null;
     game.cloudIdentity=data.identity;
     for(const key of Object.keys(game.state))if(!Object.hasOwn(data.state,key))delete game.state[key];
@@ -58,13 +59,13 @@ export async function attachCloud(game) {
     clockOffset=data.serverTime-Date.now();revision=data.revision;game.cloudRevision=revision;
     return data.message;
   };
-  apply(await request({op:'start'}));
+  apply(await request({op:'start',armyVersion:2}));
   game.wildView=async(army,opponent)=>{const data=await request({op:'wildView',args:[army,opponent]});apply(data);return data.world;};
   game.shudaoSnapshot=()=>request({op:'shudao'});
   game.setRoleKey=async(op,key)=>apply(await request({op,key,role:game.cloudIdentity.id,revision}));
   game.cloud=true;game.clockNow=()=>Date.now()+clockOffset;game.restore=()=>false;
   game.sync=async()=>apply(await request({op:'sync'}));
-  for(const op of ['startJourney','journeyOrder','wearRelic','marchGrid','issueGrid','choosePreparationTeam','saveExpeditionTeam','resolveNews','weeklyGrid','weeklyOrder','weeklyFight','wildInvite','wildJoin','wildLocate','wildCancel','crossingOrder','savePreparation','adjustPreparation','confirmPreparation','collectPreparation','trainPreparation','wildDispatch','wildScout','wildTrade','draw','exchange','work','deploy','startConvoy','chooseBridge','collectSupply','upgrade','develop','station','frontPreference','guideAct','finishGuide','showRecovery','claimExpedition','chooseRegionPact']){
+  for(const op of ['mobilize','heal','enqueue','retrain','refill','startJourney','journeyOrder','wearRelic','marchGrid','issueGrid','choosePreparationTeam','saveExpeditionTeam','resolveNews','weeklyGrid','weeklyOrder','weeklyFight','wildInvite','wildJoin','wildLocate','wildCancel','crossingOrder','savePreparation','adjustPreparation','confirmPreparation','collectPreparation','trainPreparation','wildDispatch','wildScout','wildTrade','draw','exchange','work','deploy','startConvoy','chooseBridge','collectSupply','upgrade','develop','station','frontPreference','guideAct','finishGuide','showRecovery','claimExpedition','chooseRegionPact']){
     game[op]=(...args)=>{
       if(op==='work')args=[args[0],args[2]||'spear'];
       if(op==='deploy'||op==='startConvoy')args=[args[0],args[1],args[2],args[5],args[6],...(args[7]?[args[7]]:[])];

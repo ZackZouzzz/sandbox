@@ -1,7 +1,7 @@
 export const crossingBoatGeo=[116.88,30.46];
 export const crossingRoutes={
-  landing:{name:'先取渡口',site:'chaisang-woods',objective:'夺下柴桑林地的渡头',effect:'夺下渡头后，14 名火船工兵撤离横江，守军由 88 人降至 74 人。'},
-  stores:{name:'先保粮道',site:'wujun-fields',objective:'驱走吴郡粮田的劫粮队',effect:'护住粮道后，横江守军仍有 88 人，我军在决战全程获得 18% 攻击加成。'}
+  landing:{name:'先取渡口',site:'chaisang-woods',objective:'夺下柴桑林地的渡头',effect:'夺下渡头后，横江守军撤走约六分之一兵力，均为火船工兵。'},
+  stores:{name:'先保粮道',site:'wujun-fields',objective:'驱走吴郡粮田的劫粮队',effect:'护住粮道后，横江守军兵力不变，我军在决战全程获得 18% 攻击加成。'}
 };
 export function crossingBrief(state){
   const chapter=state.crossing,route=crossingRoutes[chapter?.route];
@@ -15,7 +15,8 @@ export function crossingBrief(state){
 export function crossingTarget(state,id,target){
   if(id!=='huochuan'||crossingBrief(state).step!=='final')return target;
   const route=state.crossing.route;
-  if(route==='landing')return {...target,crossingRoute:route,troops:target.troops-14,defenders:{...target.defenders,engineer:target.defenders.engineer-14}};
+  const withdrawn=Math.round(target.troops*14/88);
+  if(route==='landing')return {...target,crossingRoute:route,troops:target.troops-withdrawn,defenders:{...target.defenders,engineer:target.defenders.engineer-withdrawn}};
   return {...target,crossingRoute:route,supplyAttack:.18};
 }
 export function crossingReport(m){

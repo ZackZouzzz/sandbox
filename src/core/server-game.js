@@ -3,11 +3,14 @@ import {initBattle} from './battle'
 export {shudaoSites,corridorSnapshot,departureBlock} from './systems/shudao';
 export {newWorld,deliver,advance,worldCommand,worldView} from '../server/wilds/world';
 initBattle();
-export function openGame(state){
-  return initGame({read:()=>state?JSON.stringify(state):null,write:()=>{}},false);
+export function openGame(state,freshArmy=false){
+  return initGame({read:()=>state?JSON.stringify(state):null,write:()=>{}},false,freshArmy);
 }
 export function command(game,op,args,random,now=Date.now()){
   switch(op){
+    case 'mobilize':case 'heal':case 'retrain':return game[op](...args);
+    case 'enqueue':return game.enqueue(args[0],args[1],now);
+    case 'refill':return game.refill(now);
     case 'wearRelic':return game.wearRelic(...args);
     case 'journeyOrder':case 'startJourney':return game[op](...args,now);
     case 'marchGrid':return game.marchGrid(...args,now);

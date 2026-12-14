@@ -37,24 +37,25 @@ export function createRematch(b,source,id='chiying'){
   const target={...b.targets[scenario.id],...source?.practice,...saved?.target,...(source?.opponent?{enemy:source.opponent.name,formation:source.opponent.formation,troops:source.opponent.troops}:{}),
     ...(source?.opponent?.team?{opposition:source.opponent.team}:{}),
     ...(source?.enemyArmy?{defenders:{...source.enemyArmy}}:{})};
-  const opening=source?.army||scenario.army;
+  const opening=source?.army||(b.large?b.apportion(scenario.army,Math.round(target.troops*1.1)):scenario.army);
+  const increments=b.total(opening)>=300?[100,500]:[1,5];
   const officers=source?.team||(source?.commander?[source.commander]:[]);
   const originalForm=source?.formation||'wedge';
   const run=(army,form)=>b.create(b.total(army),form,scenario.id,0,dice(saved?.rolls||[]),saved?.bonus||0,{...army},officers,source?.pact||null,target);
   const a=saved?source:run(opening,originalForm);
-  let army={...opening},formation=originalForm,donor=b.unitIds.reduce((k,j)=>army[j]>army[k]?j:k),amount=5,result=null;
+  let army={...opening},formation=originalForm,donor=b.unitIds.reduce((k,j)=>army[j]>army[k]?j:k),amount=increments[1],result=null;
   const samples=new Map();
   function remember(r){const hit=specialRound(r);if(scenario.id==='huochuan'&&hit)samples.set(hit.water.percent,r);}
   remember(a);
   return {
-    a,scenario,get samples(){return Array.from(samples.values());},get b(){return result},get army(){return army},get formation(){return formation},get donor(){return donor},get amount(){return amount},
+    a,scenario,increments,get samples(){return Array.from(samples.values());},get b(){return result},get army(){return army},get formation(){return formation},get donor(){return donor},get amount(){return amount},
     note:source&&!saved?'旧战报缺少原始掷骰，A、B 按同一组随机数复算。':'沿用同一敌军、武将、总兵力与掷骰，无消耗。',
     change(op,k){
       if(op==='preset'&&scenario.id==='huochuan'&&['volley','cable'].includes(k)){
         army=waterLineup(opening,k);result=null;
       }
       if(op==='donor'&&b.unitIds.includes(k))donor=k;
-      if(op==='amount'&&[1,5].includes(Number(k)))amount=Number(k);
+      if(op==='amount'&&increments.includes(Number(k)))amount=Number(k);
       if(op==='formation'&&b.formations[k]&&formation!==k){formation=k;result=null;}
       if(op==='transfer'&&b.unitIds.includes(k)&&k!==donor&&army[donor]>0){
         const moved=Math.min(army[donor],amount);army[donor]-=moved;army[k]+=moved;result=null;

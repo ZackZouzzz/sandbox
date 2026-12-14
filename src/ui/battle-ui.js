@@ -17,7 +17,8 @@ import {roadResult,roadPreview,districts} from '../core/systems/grain-road';
 import {attachAtlasLabels} from './atlas-labels';
 import {theatreBounds,theatreLabels,theatreImage,siteBuilding} from '../render/campaign-art';
 import './cartography.css';
-import {convoySite,freight} from '../core/systems/convoy';
+import {lossNote} from './muster'
+import {convoySite} from '../core/systems/convoy';
 import {convoyLedger,convoyStation} from './convoy';
 import {scoutPanel,scoutingReport,tacticText} from './garrison';
 import './convoy.css';
@@ -25,7 +26,7 @@ export function initBattleView() {
   const g = globalThis.Sanguo;
   const b = globalThis.SanguoBattle;
   const comparison=createLineupComparison(b);
-  const {state} = g;
+  const {state,freight} = g;
   const {formations, targets, landTypes, regions, outcomes, MIN_TROOPS, ROUND_MS, unitTypes, unitIds} = b;
   const media = globalThis.SanguoMedia;
   const selections = {town:'bandits'};
@@ -183,7 +184,7 @@ export function initBattleView() {
     return Math.min(g.commandLimit(teamIds()),selectedRoute()?freight.max:Infinity,b.total(state.units));
   }
   function suggestedArmy(target) {
-    const suggested = target?.region ? Math.max(8,Math.ceil(target.troops*1.5)) : 16;
+    const suggested = b.large?(target.suggested||Math.ceil(target.troops*1.25)):target?.region ? Math.max(8,Math.ceil(target.troops*1.5)) : 16;
     const defenders = b.defendingArmy(target);
     const priority = unitIds.slice().sort((a,z)=>defenders[unitTypes[z].beats]-defenders[unitTypes[a].beats]);
     const result = b.spearRoster(0);
@@ -228,6 +229,7 @@ export function initBattleView() {
   function canDeploy() {
     const roster=army();
     if(teamIds().length!==3||b.total(roster)>g.commandLimit(teamIds()))return false;
+    if(b.large&&!selectedRoute()&&g.marchFood(b.total(roster),plannedTarget())>state.wallet.food)return false;
     if(plannedTarget()?.road==='relief'&&!teamIds().length)return false;
     if(selectedRoute() && (!g.convoyUnlocked()||state.wallet.food<freight.deposit||b.total(roster)<freight.min||b.total(roster)>freight.max))return false;
     return !state.mission && !state.hunt?.active && !g.campaignLock(currentTarget(),g.clockNow()) && b.total(roster)>=MIN_TROOPS &&
@@ -295,7 +297,7 @@ export function initBattleView() {
   function risk(target) {
     const roster = army();
     if(b.total(roster)>g.commandLimit(teamIds()))return {level:'high',text:'超过统兵上限，请减兵或增派副将。'+g.commandText(teamIds())};
-    if(selectedRoute()&&(b.total(roster)<freight.min||b.total(roster)>freight.max))return {level:'high',text:'护运限带 8 至 16 人，请调整编制。'};
+    if(selectedRoute()&&(b.total(roster)<freight.min||b.total(roster)>freight.max))return {level:'high',text:'护运限带 '+freight.min+' 至 '+freight.max+' 人，请调整编制。'};
     if (b.total(roster)<MIN_TROOPS) return {level:'waiting',text:'至少编入 '+MIN_TROOPS+' 人可评估战况。'};
     if (unitIds.some(id=>!Number.isInteger(roster[id])||roster[id]<0||roster[id]>state.units[id])) {
       return {level:'high',text:'请将各兵种人数调整到可用范围内。'};
@@ -353,14 +355,19 @@ export function initBattleView() {
       }).join('')+'</div><p class="hint formation-numbers">'+formationNumbers(formation,enemy,terrain)+'</p>'+
       '<p class="march-risk" id="march-risk" data-rating="'+estimate.level+'">'+estimate.text+'</p></section>';
   }
+  function supplyNote(){
+    if(!b.large||selectedRoute())return '';
+    const cost=g.marchFood(b.total(army()),plannedTarget());
+    return ' · 行粮 '+cost+(cost>state.wallet.food?'（粮草不足，先收割）':'');
+  }
   function gridOffer(){
     const site=plannedTarget();
     if(selectedRoute()||!acceptsGrid(site))return '';
-    if(!canDeploy())return '<p class="hint">九宫出征需要一支三人出征队和至少 6 名士兵，须满足目标出征条件。</p>';
+    if(!canDeploy())return '<p class="hint">九宫出征需要一支三人出征队和至少 '+MIN_TROOPS+' 名士兵，须满足目标出征条件。</p>';
     const party=teamIds().map(g.commandProfile);
     const m=campaignGrid(b,currentTarget(),orderedTarget(site,order),formation,army(),party,0,Object.keys(state.campaign).length*.05,g.regionalPact(site.region));
     const initial=m.grid.opening,mod=fieldRound(initial);
-    const guards=initial.units.slice(0,3).map(v=>'<span>'+v.name+' Lv.'+v.level+' · '+unitTypes[v.type].short+v.hp+(v.boost?' · 成长 +'+Math.round(v.boost*100)+'%':'')+'</span>').join('<br>');
+    const guards=initial.units.slice(0,3).map(v=>'<span>'+v.name+' Lv.'+v.level+(v.command?' · 领 '+v.command.size+'/'+v.command.cap+'，亲卫':' · ')+unitTypes[v.type].short+v.hp+(v.boost?' · 成长 +'+Math.round(v.boost*100)+'%':'')+'</span>').join('<br>');
     const ground=unitIds.filter(k=>m.army[k]&&mod.multipliers[0][k].tags.length).map(k=>unitTypes[k].name+' '+mod.multipliers[0][k].tags.join('、')).join('；');
     return '<details class="grid-plan"><summary>九宫出征 · 亲自指挥</summary><p><strong>'+site.name+' · '+m.count+' 人</strong><br>'+guards+
       '</p><p class="hint">'+mod.label+(mod.event?' · '+mod.event.crew:'')+(site.scouting?'<br>'+site.scouting:'')+(ground?'<br>'+ground:'')+
@@ -369,9 +376,9 @@ export function initBattleView() {
   }
   function muster() {
     const roster = army();
-    if(selectedRoute()&&state.wallet.troops<freight.min)return '<p class="hint">至少要有 8 名护卫。</p>'+button('前往军营','camp');
+    if(selectedRoute()&&state.wallet.troops<freight.min)return '<p class="hint">至少要有 '+freight.min+' 名护卫。</p>'+button('前往军营','camp');
     if (state.wallet.troops<MIN_TROOPS) return '<div class="section"><p class="hint">至少需要 '+MIN_TROOPS+' 名士兵，先到军营训练并点兵入伍。</p>'+button('前往军营','camp')+'</div>';
-    return '<section class="muster-card"><h2 class="section-title">兵种 <small id="muster-count">'+b.total(roster)+' 人</small></h2><div class="muster-grid">'+unitIds.map(id=>
+    return '<section class="muster-card"><h2 class="section-title">兵种 <small id="muster-count">'+b.total(roster)+' 人'+supplyNote()+'</small></h2><div class="muster-grid">'+unitIds.map(id=>
       '<label class="muster-unit" for="muster-'+id+'">'+media.image(media.units[id],unitTypes[id].short,'unit-art')+'<span>'+unitTypes[id].name+'<small>可用 '+state.units[id]+'</small></span>'+
       '<input id="muster-'+id+'" type="number" inputmode="numeric" step="1" min="0" max="'+state.units[id]+'" value="'+(Number.isFinite(roster[id])?roster[id]:'')+'" data-army-unit="'+id+'" '+(state.units[id]?'':'disabled')+'></label>'
     ).join('')+'</div><div class="muster-shortcuts">'+button('一键最优配兵','suggest')+button('一键补满兵力','fill')+
@@ -400,7 +407,7 @@ export function initBattleView() {
       (chosen===convoySite?convoyStation(g,b,media,routeId):'')+
       (route&&state.wallet.food<freight.deposit?'<p class="hint">粮草不足，尚缺 '+(freight.deposit-state.wallet.food)+' 粮。</p><button class="btn secondary" data-route="farm">前往农田</button>':'')+
       '<p class="desc">'+(route?'护卫在途中遇敌，归营后交割粮草。':target.campaign?'首次告捷获战利品及永久全军攻击 +5%。':target.land?'首次取胜即可占领，后续仍可出征获取战利品。':'选择目标、阵型和参战兵力，队伍抵达后自动交战。')+'</p>'+
-      '<div class="section"><h2 class="section-title">出征目标</h2>'+destination+'<p class="hint">敌军 '+rosterText(b.defendingArmy(target))+' · '+formations[target.formation].name+'</p>'+(target.road?'':'<p class="hint">胜利掉落 '+lootText(b.victoryLoot(target,g.regionalPact(target.region)))+'</p>')+'</div>'+
+      '<div class="section"><h2 class="section-title">出征目标</h2>'+destination+(target.suggested?'<p class="hint">建议带兵 '+target.suggested+' 人'+(target.elite?' · 精锐守军，优先针对其战法':'')+'</p>':'')+'<p class="hint">敌军 '+rosterText(b.defendingArmy(target))+' · '+formations[target.formation].name+'</p>'+(target.road?'':'<p class="hint">胜利掉落 '+lootText(b.victoryLoot(target,g.regionalPact(target.region)))+'</p>')+'</div>'+
       (target.terrain||target.scouting?'<section id="guard-scout" class="scout-panel" aria-label="守军情报">'+scout(target)+'</section>':'')+
       (target.yield?'<p class="hint">占领后每 '+g.supplyPeriod(target.level)/1000+' 秒产出 '+g.resources[target.land][0]+' +'+g.supplyYield(target)+'</p>':'')+
       (locked?'<p class="hint campaign-lock">'+locked+'</p>':'')+
@@ -467,7 +474,7 @@ export function initBattleView() {
   function result(report) {
     const loot = report.convoy?'':lootText(report.loot);
     const joint=report.joint?'<section aria-label="双军合报"><h2 class="section-title">双军合报</h2>'+jointLines(report.joint).map(line=>'<p>'+line+'</p>').join('')+'</section>':'';
-    return joint+'<p class="battle-result"><strong>'+outcomes[report.outcome]+'</strong> · 损失 '+(report.count-report.player)+' 人'+(loot?' · '+loot:'')+(report.conquest?' · '+report.conquest:'')+(report.awards?' · '+report.awards.map(h=>h.name+' 战功 +'+h.xp).join('／'):report.xp?' · 战功 +'+report.xp:'')+'</p>'+(report.crossing?'<p class="hint">江东争渡 · '+crossingReport(report)+'</p>':'')+veteranReview(report,b)+scoutingReport(report,unitTypes)+convoyLedger(report)+(report.road?'<p class="hint">'+districts[targets[report.targetId].region].name+' · '+roadResult(report)+'</p>':'');
+    return joint+lossNote(report)+'<p class="battle-result"><strong>'+outcomes[report.outcome]+'</strong> · 损失 '+(report.count-report.player)+' 人'+(loot?' · '+loot:'')+(report.conquest?' · '+report.conquest:'')+(report.awards?' · '+report.awards.map(h=>h.name+' 战功 +'+h.xp).join('／'):report.xp?' · 战功 +'+report.xp:'')+'</p>'+(report.crossing?'<p class="hint">江东争渡 · '+crossingReport(report)+'</p>':'')+veteranReview(report,b)+scoutingReport(report,unitTypes)+convoyLedger(report)+(report.road?'<p class="hint">'+districts[targets[report.targetId].region].name+' · '+roadResult(report)+'</p>':'');
   }
   function missionPane(now) {
     const report = state.mission;
@@ -536,7 +543,7 @@ export function initBattleView() {
     const amount=Number.isFinite(raw)?Math.max(0,Math.min(state.units[unit],Math.floor(raw))):0;
     if(Number.isFinite(raw)&&raw!==amount)input.value=String(amount);
     selectedArmy={...army(),[unit]:amount};
-    document.getElementById('muster-count').textContent=b.total(selectedArmy)+' 人';
+    document.getElementById('muster-count').textContent=b.total(selectedArmy)+' 人'+supplyNote();
     document.getElementById('deploy-army').disabled = !canDeploy();
     const offer=document.getElementById('grid-offer');
     if(offer)offer.innerHTML=gridOffer();

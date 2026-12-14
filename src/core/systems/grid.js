@@ -188,7 +188,8 @@ export const Formation = (() => {
     const fires=s.units.filter(t=>t.hp&&t.status.burn).map(t=>{
       const a=t.status.burn.source
       delete t.status.burn
-      return {a,t:t.id,n:2,unmitigated:2,reason:'灼烧'}
+      const n=s.field&&s.units.some(u=>u.command)?Math.max(2,Math.round(t.max*.15)):2
+      return {a,t:t.id,n,unmitigated:n,reason:'灼烧'}
     })
     if(fires.length&&total(s,0)&&total(s,1))record('灼烧',damage(fires))
     const a=total(s,0),b=total(s,1)

@@ -48,3 +48,26 @@
   #duel-seek{margin-block:0}
 }
 
+
+#levy .levy-row{display:grid;grid-template-columns:minmax(64px,1.6fr) repeat(4,1fr);gap:4px;align-items:center}
+#levy .levy-adjust{display:flex;gap:4px;margin-top:4px}
+#levy .levy-adjust button{flex:1;min-height:44px;margin:0}
+#levy .levy-row button{padding:0;margin:0;min-height:44px;font-size:14px}
+#levy input,#levy select{min-width:0;min-height:44px;padding:4px 6px;border:1px solid #927747;border-radius:6px;background:#faf2d9;color:#302916;font-size:16px}
+#levy .section-title{margin-top:14px}
+#levy p{line-height:1.6;margin:8px 0}
+#levy{scroll-margin-top:80px}
+
+@media(max-width:760px){
+  .top .resources{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.17fr) minmax(0,1.65fr);gap:3px}
+  .resources .resource{grid-template-columns:minmax(0,1fr);padding:4px 1px;text-align:center}
+  .resources .resource .icon{display:none}
+  .resources .resource strong{white-space:normal;overflow-wrap:anywhere;font-size:clamp(11px,3vw,15px)}
+}
+.muster-card .muster-unit{grid-template-columns:22px minmax(0,1fr) 57px}
+.muster-card .muster-unit input{min-width:0;width:100%;padding-inline:2px;font-size:14px;appearance:textfield}
+.muster-card .muster-unit small{white-space:normal}
+@media(max-width:430px){
+  .muster-card .muster-unit{grid-template-columns:minmax(0,1fr) 57px}
+  .muster-card .muster-unit .unit-art{display:none}
+}

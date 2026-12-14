@@ -79,7 +79,7 @@ export function initWilds(game,{transact,refreshGame,camp,report,teams}){
     q('.wild-news').textContent=world.news;
     q('.wild-badge').textContent=n?tiers[n.tier]+' · '+states[n.status]+(n.until?' · '+secs(n.until,t)+' 秒':''):'未探明';
     q('.wild-name').textContent=n?.name||'派斥候查探';
-    q('.wild-guard').textContent=n?'守军 '+n.hp+' / '+n.max+' · '+b.formations[n.formation].name+' · '+b.unitIds.filter(k=>n.defenders[k]).map(k=>b.unitTypes[k].short+n.defenders[k]).join('／')+'。建议兵力 '+Math.max(6,Math.ceil(Math.min(n.hp,n.tier==='boss'?16:n.max)*1.4))+' 人，'+counters[n.terrain]+(n.tier==='boss'?'。每次至多接战 16 人，个人累计贡献 '+n.contribution+(n.deadline?'，撤离倒计时 '+secs(n.deadline,t)+' 秒':''):''):'斥候回报后可查看准确位置、敌军阵列和来军。';
+    q('.wild-guard').textContent=n?'守军 '+n.hp+' / '+n.max+' · '+b.formations[n.formation].name+' · '+b.unitIds.filter(k=>n.defenders[k]).map(k=>b.unitTypes[k].short+n.defenders[k]).join('／')+'。建议兵力 '+Math.max(6,Math.ceil(Math.min(n.hp,n.tier==='boss'?(b.large?10000:16):n.max)*1.4))+' 人，'+counters[n.terrain]+(n.tier==='boss'?'。每次至多接战 '+(b.large?10000:16)+' 人，个人累计贡献 '+n.contribution+(n.deadline?'，撤离倒计时 '+secs(n.deadline,t)+' 秒':''):''):'斥候回报后可查看准确位置、敌军阵列和来军。';
     for(const k of b.unitIds){unitInputs[k].max=game.state.units[k];unitInputs[k].title='可用 '+game.state.units[k];}
     q('.wild-loot').textContent=!n?'':n.tier==='common'?('清剿补给 '+n.reward.food+' 粮、'+n.reward.wood+' 木'+(n.reward.recruits?'，另补最多 '+n.reward.recruits+' 名新兵。':'，强军清理低阶目标收益降低。')):n.tier==='elite'?'协攻按伤害分得锻铁、木材与石料。':'首领信物按贡献分配，尾刀额外获得 1 枚。';
     q('[data-do=iron]').disabled=busy||(h.iron||0)<4;q('[data-do=tokens]').disabled=busy||(h.tokens||0)<3;
@@ -93,7 +93,7 @@ export function initWilds(game,{transact,refreshGame,camp,report,teams}){
     refreshTeams();
     q('.wild-grid-tip').hidden=!mode().length;
     const a=army(),size=b.total(a),p=n?.preview,ids=selectedTeam();
-    const hint=h.active?'我军在外，归营后可再次出征':game.state.mission?'现有出征尚未归营':!n?'等待斥候回报':n.status==='cooldown'?'等待守军刷新':size<6?'至少编入 6 名士兵':size>game.commandLimit(ids.map(Number))?'超过统兵上限':b.unitIds.some(k=>a[k]>game.state.units[k])?'超过可用兵数':ids.length!==3?'请先选择三人出征队伍':p.cost>game.state.wallet.food?'行粮不足':intent.value==='intercept'&&!other.value?'当前没有可截击的部队':intent.value==='attack'&&n.owner?'已被锁定，精锐可协攻或截击':'';
+    const hint=h.active?'我军在外，归营后可再次出征':game.state.mission?'现有出征尚未归营':!n?'等待斥候回报':n.status==='cooldown'?'等待守军刷新':size<b.MIN_TROOPS?'至少编入 '+b.MIN_TROOPS+' 名士兵':size>game.commandLimit(ids.map(Number))?'超过统兵上限':b.unitIds.some(k=>a[k]>game.state.units[k])?'超过可用兵数':ids.length!==3?'请先选择三人出征队伍':p.cost>game.state.wallet.food?'行粮不足':intent.value==='intercept'&&!other.value?'当前没有可截击的部队':intent.value==='attack'&&n.owner?'已被锁定，精锐可协攻或截击':'';
     const r=world.rally,waiting=r?.waiting,own=r?.member,matching=r?.node===selected;
     q('.rally-info').textContent=r?((waiting?'约战码 '+r.code+' · '+secs(r.expires,t)+' 秒内有效':'双军已应约')+' · '+(world.nodes.find(v=>v.id===r.node)?.name||'营地')):'按当前编队预留行粮，好友凭码应约后两队同时出发。五分钟无人应约将自动退粮。';
     q('.rally-times').textContent=rallyLines(r,t).concat(waiting&&!own&&matching&&p?'我军预计行程 '+Math.ceil(p.travel/1000)+' 秒':[]).join('　');
@@ -140,7 +140,7 @@ export function initWilds(game,{transact,refreshGame,camp,report,teams}){
     q('.wild-gate').hidden=!!game.cloud;q('.wild-body').hidden=!game.cloud;
     if(!game.cloud)return;
     q('.wild-launch').disabled=true;q('.wild-loading').hidden=false;q('.wild-msg').textContent='';
-    let slots=18;for(const k of b.unitIds){const amount=Math.min(slots,game.state.units[k]);unitInputs[k].value=amount;slots-=amount;}
+    let slots=b.large?3000:18;for(const k of b.unitIds){const amount=Math.min(slots,game.state.units[k]);unitInputs[k].value=amount;slots-=amount;}
     refreshTeams();
     frame=document.createElement('iframe');frame.title='三国讨寇地图';frame.src='./shudao/index.html?wild=1';q('.wild-map').prepend(frame);
     sessionStorage.setItem('wild-open','1');void poll();timer=setInterval(poll,2000);

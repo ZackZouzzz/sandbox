@@ -2,11 +2,11 @@
 // Single-process trial server. A redo record spans the account save and the two shared camp leases.
 const fs=require('fs'),path=require('path');
 const read=file=>fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):null;
-exports.world=folder=>read(path.join(folder,'shudao','wilds.json'));
+exports.world=(folder,version)=>read(path.join(folder,'shudao',version===2?'wilds-v2.json':'wilds.json'));
 exports.slots=folder=>read(path.join(folder,'shudao','slots.json'))||{};
 function apply(folder,job,store){
   store(path.join(folder,job.account),job.record);
-  if(job.world)store(path.join(folder,'shudao','wilds.json'),job.world);
+  if(job.world)store(path.join(folder,'shudao',job.world.version===2?'wilds-v2.json':'wilds.json'),job.world);
   else store(path.join(folder,'shudao','slots.json'),job.slots);
 }
 exports.recover=function(folder,store){

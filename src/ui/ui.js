@@ -1,3 +1,4 @@
+import {mobilizationPanel} from './muster'
 import {crossingPanel} from '../core/systems/jiangdong-crossing';
 import {preparationLink,preparationPane} from './preparation';
 import {renderRoad} from './grain-road';
@@ -55,6 +56,8 @@ export function initInterface() {
   let lastBattleFrame = '';
   let trainingUnit = 'spear',trainingPlan=null,reviewPrep=false;
   const combat=globalThis.SanguoBattle;
+  const levy=mobilizationPanel(g,combat,media,pane);
+  pane.addEventListener('input',e=>levy.input(e.target,trainingUnit));
   let inspectingHero = null;
   const teamEditor=createExpeditionEditor(g);
   let expeditionEditor=false,expeditionReturn='heroes',expeditionPreparation=false,expeditionWild=false;
@@ -109,6 +112,7 @@ export function initInterface() {
     const unitId = id==='camp' ? (job ? job.unit||'spear' : trainingUnit) : null;
     const unit = unitTypes[unitId];
     const fromDraft=id==='camp'&&trainingPlan!=null&&trainingPlan===state.preparation?.id;
+    if(id==='camp'&&combat.large&&!fromDraft)return levy.render(trainingUnit);
     const guided=fromDraft&&!job&&g.preparationBatch(unitId);
     const spec = guided||g.jobSpec(id,unitId);
     const training = id==='camp' ? '<div class="training-options" aria-label="选择训练兵种">'+unitIds.map(key=>
@@ -229,7 +233,7 @@ export function initInterface() {
       chapter.actions.map(([op,label])=>'<button class="btn secondary" data-crossing="'+op+'">'+label+'</button>').join('')+'</section>':'';
     const weeklyEntry=chapterVisible?'<button class="btn secondary" data-east-weekly>江东周战役</button>':'';
     pane.innerHTML=reviewing?preparationPane(g,combat):
-      ((tab==='build'||tab==='battle')?preparationLink(g,combat):'')+(tab==='build'?journeyEntry(state)+weeklyEntry+chapterHtml:'')+views[tab]()+(tab==='battle'?(weeklyEntry||(state.campaign.hefei?'<button class="btn secondary" data-east-weekly>江东周战役 · 周战报</button>':''))+chapterHtml:'');
+      ((tab==='build'||tab==='battle')?preparationLink(g,combat):'')+(tab==='build'?(selected!=='camp'?levy.notice():'')+journeyEntry(state)+weeklyEntry+chapterHtml:'')+views[tab]()+(tab==='battle'?(weeklyEntry||(state.campaign.hefei?'<button class="btn secondary" data-east-weekly>江东周战役 · 周战报</button>':''))+chapterHtml:'');
     if(tab==='draw')updateClock(state,g.clockNow());
     pane.scrollTop = scroll;
     const rounds=pane.querySelector('.round-pills');
@@ -274,12 +278,12 @@ export function initInterface() {
     return job ? (status==='可领取'?collect:activity+' · '+status) : start;
   }
   function recoveryStep(now) {
-    if (state.wallet.troops>=6) return ['begin','去流寇营地整队','先面对 6 人守军，查看敌阵和伤亡风险再出征。'];
+    if (state.wallet.troops>=combat.MIN_TROOPS) return ['begin','去流寇营地整队','先面对 '+combat.targets.bandits.troops+' 人守军，查看敌阵和伤亡风险再出征。'];
     if (state.jobs.camp) return ['camp','军营 · '+guideWork('camp',now),'完成这批训练，再点兵入伍。'];
     const {cost}=g.jobSpec('camp','spear');
     if (state.wallet.food<cost.food) return ['farm','农田 · '+guideWork('farm',now),'还缺 '+(cost.food-state.wallet.food)+' 粮草。农田自动生长，成熟后可免费收割。'];
     if (state.wallet.wood<cost.wood) return ['forest','林场 · '+guideWork('forest',now),'还缺 '+(cost.wood-state.wallet.wood)+' 木材。林场自动伐木，完成后可免费领取。'];
-    return ['camp','军营 · 补充长矛兵','补给已齐。训练并点兵入伍，凑够 6 人即可重新出征。'];
+    return ['camp','军营 · 补充长矛兵','补给已齐。训练并点兵入伍，凑够 '+combat.MIN_TROOPS+' 人即可重新出征。'];
   }
   function guideStep(now) {
     const next=g.guideStep(now);
@@ -433,6 +437,17 @@ export function initInterface() {
     expeditionEditor=true;switchTab('heroes',true);
   }
   async function handleButton(el){
+    if(el.dataset.muster){
+      const op=el.dataset.muster;
+      if(op==='camp'){
+        trainingPlan=null;selected='camp';switchTab('build');
+        $('levy')?.scrollIntoView({block:'start'});return;
+      }
+      const message=await levy.act(op,trainingUnit);
+      update(Date.now());
+      if(message!==null)showMessage(message||'请核对可用兵力、训练队列和资源');
+      return;
+    }
     if(el.dataset.expedition){
       const action=el.dataset.expedition;
       if(action==='open')return openExpeditionEditor();
@@ -576,7 +591,9 @@ export function initInterface() {
     if (el.dataset.tab) return switchTab(el.dataset.tab);
     if (el.dataset.building) {
       trainingPlan=null;selected = el.dataset.building;
-      return switchTab('build');
+      switchTab('build');
+      if(selected==='camp')$('levy')?.scrollIntoView({block:'start'});
+      return;
     }
     const now = Date.now();
     if(el.dataset.recruit){
@@ -685,7 +702,7 @@ export function initInterface() {
       :mission.end<=(g.cloud?serverNow:now));
     const creditDue=serverNow-state.recruit.cursor>=3600000;
     const day=Math.floor((serverNow+8*3600000)/86400000);
-    const scheduled=due||creditDue||day>state.recruit.daily.day;
+    const scheduled=due||state.ward?.light.some(j=>j.end<=serverNow)||creditDue||day>state.recruit.daily.day;
     if(g.cloud){
       if(!syncPending&&now>=nextCloudSync&&(scheduled||document.visibilityState==='visible')){
         syncPending=true;
@@ -724,6 +741,6 @@ export function initInterface() {
     updateGuide(jobTime(now));
     renderRoad($('road-intel'),state,jobTime(now),tab,tab==='battle'?(battle.mapRegion()||roadDistrict):roadDistrict);
     renderFrontier($('front-advance'),g.frontPlan(jobTime(now)),tab);
-    if (tab==='build') updatePane(now);
+    if (tab==='build'&&!document.activeElement?.closest('#levy input,#levy select')) updatePane(now);
   },125);
 }

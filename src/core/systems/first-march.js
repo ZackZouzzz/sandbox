@@ -31,7 +31,7 @@ export function firstMarch(game,battle,now){
     if(!s.harvests&&game.production('farm',now).batches)return gather('farm','军营正在练兵。趁这段时间收粮，军营会继续训练。');
     return step(number,name+'正在训练','不用反复点击。练好后，这个按钮会变成「点兵入伍」。','训练中 · '+seconds(job.end)+' 秒','wait',{waiting:true});
   }
-  if(count<battle.MIN_TROOPS||(kinds.length===1&&count<game.troopCap()&&game.canAfford(spec.cost))){
+  if((battle.large&&count<1000)||count<battle.MIN_TROOPS||(kinds.length===1&&(!battle.large||count<1000)&&count<game.troopCap()&&game.canAfford(spec.cost))){
     if(s.wallet.food<spec.cost.food)return gather('farm','粮草不足。农田会自动生产，收粮后就能继续征兵。');
     if(s.wallet.wood<spec.cost.wood)return gather('forest','木材不足。林场会自动生产，收取后就能继续征兵。');
     const name=battle.unitTypes[unit].name;
@@ -41,11 +41,13 @@ export function firstMarch(game,battle,now){
   if(!s.harvests&&game.production('farm',now).batches)return gather('farm','出征前收下已经成熟的粮草，之后仍会自动生长。');
   const army=battle.spearRoster(0);
   let total=0;
-  while(total<Math.min(count,14)){
-    for(const k of kinds)if(army[k]<s.units[k]&&total<14){army[k]++;total++;}
+  const ceiling=battle.large?1000:14;
+  if(battle.large&&s.wallet.food<25)return gather('farm','备足行粮再出发。');
+  while(total<Math.min(count,ceiling)){
+    for(const k of kinds)if(army[k]<s.units[k]&&total<ceiling){army[k]++;total++;}
   }
   const team=s.owned.slice(0,1),leader=team.length?game.heroes[team[0]].name:'青川守军';
   const roster=kinds.filter(k=>army[k]).map(k=>battle.unitTypes[k].name+' '+army[k]).join('、');
-  return step(4,'首战编队已备好',leader+'领'+roster+'。敌方有 6 人，已选能克制雁行阵的锋矢阵。','出征流寇营地 · '+total+' 人','dispatch',{army,team,total});
+  return step(4,'首战编队已备好',leader+'领'+roster+'。敌方有 '+battle.targets.bandits.troops+' 人，已选能克制雁行阵的锋矢阵。','出征流寇营地 · '+total+' 人','dispatch',{army,team,total});
 }
 

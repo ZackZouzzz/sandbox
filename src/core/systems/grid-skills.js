@@ -26,7 +26,7 @@ export const arts={
 }
 export const effects={
   guard:['护','减伤 35%'],rally:['奋','伤害 +25%'],weak:['疲','伤害 −30%'],break:['破','受到伤害 +30%'],
-  burn:['燃','本轮末灼烧 2 兵'],execute:['斩','对半兵及以下额外增伤 50%'],
+  burn:['燃','本轮末灼烧（万人军制按目标初始兵力 15%，小队 2 人）'],execute:['斩','对半兵及以下额外增伤 50%'],
   drain:['乱','武将怒气 −45'],supply:['援','解除负面状态，其他武将怒气 +25']
 }
 const scopeText={lane:'我方同路',army:'我方全军',hit:'命中目标',front:'我方最前排',rear:'我方最后排'}

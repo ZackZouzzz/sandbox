@@ -1,3 +1,4 @@
+import {casualties,scaled} from '../../core/systems/mobilization';
 import {kinds,minute} from './spawn';
 export function send(w,who,mail){(w.mail[who]||(w.mail[who]=[])).push(mail);}
 export function rarityRate(w,who,at){
@@ -5,14 +6,16 @@ export function rarityRate(w,who,at){
   const last=w.daily[who],record=last&&last.day===day?last:{day,wins:0};
   w.daily[who]=record;return record.wins++<3?1:.25;
 }
-export function commonReward(town,size){
+export function commonReward(town,size,large=false){
+  if(large){const reward=scaled(commonReward(town,size/150));reward.recruits*=50;return reward;}
   const over=town>=5||size>18;
   return {food:over?6:32,wood:over?3:18,recruits:over?0:2,xp:over?2:10};
 }
 export function victory(w,m,n,at,tier){
-  if(tier==='common')return commonReward(m.town,m.initialCount);
+  if(tier==='common')return commonReward(m.town,m.initialCount,n.large);
   const rate=rarityRate(w,m.who,at);
-  return {wood:Math.floor(70*rate),stone:Math.floor(55*rate),iron:Math.max(1,Math.floor(4*rate)),xp:Math.floor(24*rate)};
+  const factor=n.large?10:1;
+  return {wood:Math.floor(70*factor*rate),stone:Math.floor(55*factor*rate),iron:Math.max(1,Math.floor(4*rate)),xp:Math.floor(24*rate)};
 }
 export function elitePayout(w,n,at){
   const entries=Object.entries(n.contributions),total=entries.reduce((s,[,e])=>s+e.damage,n.paidDamage||0);
@@ -27,7 +30,7 @@ export function bossPayout(w,n,last,at){
   for(const [who,v] of entries){
     const share=v.damage/sum,rate=rarityRate(w,who,at),tail=who===last;
     send(w,who,{text:'黑山首领 · 贡献 '+v.damage+' / '+sum+(tail?' · 尾刀':''),team:v.team,
-      reward:{food:12,wood:Math.floor(180*share*rate),stone:Math.floor(120*share*rate),
+      reward:{food:n.large?120:12,wood:Math.floor((n.large?1800:180)*share*rate),stone:Math.floor((n.large?1200:120)*share*rate),
         tokens:Math.max(1,Math.floor(6*share*rate))+(tail?1:0),xp:Math.floor((10+60*share+(tail?10:0))*rate)}});
   }
 }
@@ -40,7 +43,11 @@ export function deliver(w,who,game){
     if(letter.done && h.active===letter.done)h.active=null;
     if(letter.losses)for(const [k,v] of Object.entries(letter.losses)){s.units[k]-=v;s.wallet.troops-=v;}
     for(const key of ['food','wood','stone'])s.wallet[key]+=r[key]||0;
-    const recruits=Math.min(r.recruits||0,Math.max(0,game.troopCap()-s.wallet.troops));
+    if(s.armyVersion===2&&letter.reports?.length)s.lastArmy={...letter.reports[0].army};
+    if(s.armyVersion===2)for(const report of letter.reports||[]){
+      casualties(s,report,report.duel?'pk':report.encounter==='elite'?'elite':'ordinary',report.end);
+    }
+    const recruits=Math.min(r.recruits||0,s.armyVersion===2?game.freeBeds():Math.max(0,game.troopCap()-s.wallet.troops));
     s.units.spear+=recruits;s.wallet.troops+=recruits;
     h.iron+=r.iron||0;h.tokens+=r.tokens||0;
     if(r.xp)for(const hero of letter.team||[]){

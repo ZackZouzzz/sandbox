@@ -7,10 +7,11 @@ import {tacticAt,tacticFor} from './systems/garrison';
 import {shudaoSites} from './systems/shudao';
 import {terrainFor,siteBattlefield,formationEdge,activeEffects} from './systems/battle-strategy';
 import {militaryTargets} from './systems/military-news';
-export function initBattle() {
+import {musterTargets} from './systems/mobilization';
+export function initBattle(large=false) {
   const ROUND_MS = 1150;
   const RETURN_MS = 3500;
-  const MIN_TROOPS = 6;
+  const MIN_TROOPS = large?300:6;
   const CRIT_MULTIPLIER = 1.55;
   const formations = {
     wedge: {name:'锋矢阵', sign:'▲', beats:'crane', desc:'集中冲锋，克雁行'},
@@ -299,5 +300,8 @@ export function initBattle() {
       troops:report.opponent.troops,formation:report.opponent.formation};
   }
   const outcomes = {win:'胜利',loss:'失利',draw:'平局'};
-  globalThis.SanguoBattle = {reportTarget,roundFormation, formations, targets, landTypes, regions, mapBounds, overviewLabels, unitTypes, unitIds, total, spearRoster, defendingArmy, openingStrength, victoryLoot, create, progress, battleTimeline, outcomes, MIN_TROOPS, ROUND_MS};
+  if(large)musterTargets(targets,apportion);
+  const battle = {large,apportion,reportTarget,roundFormation, formations, targets, landTypes, regions, mapBounds, overviewLabels, unitTypes, unitIds, total, spearRoster, defendingArmy, openingStrength, victoryLoot, create, progress, battleTimeline, outcomes, MIN_TROOPS, ROUND_MS};
+  if(!large)globalThis.SanguoBattle=battle;
+  return battle;
 }

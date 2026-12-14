@@ -41,9 +41,10 @@ export function preparationStatus(g,b){
   const d=g.state.preparation;if(!d)return null;
   const missing=Object.fromEntries(b.unitIds.map(k=>[k,Math.max(0,d.army[k]-g.state.units[k])]));
   const needed=b.total(missing),n=b.total(d.army),limit=g.commandLimit(d.team);
-  const blocked=g.state.mission||g.state.hunt?.active?'已有部队在外，归营后可确认出征。':
+  const food=b.large?g.marchFood(n,g.campaignTarget(d.target)):0;
+  const blocked=g.state.wallet.food<food?'行粮不足，需 '+food+' 粮草。':g.state.mission||g.state.hunt?.active?'已有部队在外，归营后可确认出征。':
     d.team.some(i=>!g.state.owned.includes(i))||n>limit?'武将或统兵上限已变化，请重新备战。':g.campaignLock(d.target)||'';
-  const room=Math.max(0,g.troopCap()-g.state.wallet.troops);
+  const room=g.freeBeds();
   const hint=needed>room?'驻军空位 '+room+'，尚缺 '+needed+' 人。可升级主城，或按现兵重配。':'';
   return {missing,needed,count:n,limit,blocked,hint,ready:!blocked&&!needed,
     name:names[preparationMode(b,d.weights)],shortage:b.unitIds.filter(k=>missing[k]).map(k=>b.unitTypes[k].name+' '+missing[k]+' 人').join('、')};

@@ -1,12 +1,11 @@
-import {freight} from '../core/systems/convoy';
 
 export function convoyStation(game,battle,media,selected){
-  const {state}=game;
+  const {state,freight}=game;
   const locked=!game.convoyUnlocked();
   const enabled=(action,name,value='',disabled=false)=>'<button type="button" class="btn secondary" data-battle="'+action+'" data-choice="'+value+'" '+(disabled?'disabled':'')+'>'+name+'</button>';
   let event='';
   if(state.bridge==='pending')event='<section class="bridge-event"><h3>山雨断栈</h3><p>昨夜山雨冲断木桥。可先议定下次沿谷护运的路，也可照常发车。</p>'+
-    enabled('bridge','修复木桥 · 25 木，去程 12 秒','repair',state.wallet.wood<25)+enabled('bridge','请山民绕行 · 免费，22 秒，守军 6 人','detour')+'</section>';
+    enabled('bridge','修复木桥 · 25 木，去程 12 秒','repair',state.wallet.wood<25)+enabled('bridge','请山民绕行 · 免费，22 秒，守军 '+(battle.large?600:6)+' 人','detour')+'</section>';
   else if(['detour','repair'].includes(state.bridge))event='<p class="bridge-note">'+(state.bridge==='repair'?'木桥已修复':'山民已就位')+' · 仅耗用在下一次沿谷发车</p>';
   const routes=['valley','ridge'].map(id=>{
     const r=game.scoutRoute(id);
