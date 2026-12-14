@@ -29,19 +29,19 @@ def current_origin():
     return origin
 
 
-def publish(index, refresh):
+def publish(index, refresh, duels_only=False):
     def git(*args, data=None):
         return subprocess.check_output(['git', '-c', 'safe.directory=' + ROOT.as_posix(), *args],
                                        cwd=ROOT, env=dict(os.environ, GIT_INDEX_FILE=index), input=data)
 
-    origin = current_origin()
+    origin = None if duels_only else current_origin()
     parent = []
     if git('ls-remote', 'github', REF).strip():
         git('fetch', 'github', REF)
         parent = ['-p', git('rev-parse', 'FETCH_HEAD').decode().strip()]
-    if refresh and not parent:
+    if (refresh or duels_only) and not parent:
         raise RuntimeError('Publish the full site first')
-    if refresh:
+    if refresh or duels_only:
         git('read-tree', parent[1])
     else:
         html = git('show', 'HEAD:dist/index.html') + git('show', 'HEAD:dist/battlefield.html')
@@ -64,12 +64,19 @@ def publish(index, refresh):
         blob = git('hash-object', '-w', '--stdin', data=data).decode().strip()
         git('update-index', '--add', '--cacheinfo', '100644', blob, name)
 
-    put('.nojekyll', b'')
-    put('x5.json', json.dumps(dict(origin=origin)).encode())
-    html = git('show', ':index.html').decode()
-    html = re.sub(r'href="(?:\.|https://[\w-]+\.trycloudflare\.com)/downloads/', 'href="' + origin + '/downloads/', html)
-    html = re.sub(r'下载安卓原生版 0\.42\.0(?:（仅本地试玩）)*', '下载安卓原生版 0.42.0（仅本地试玩）', html)
-    put('index.html', html.encode())
+    if not refresh:
+        if duels_only:
+            existing = git('ls-files', '-z', '--', 'duels/')
+            if existing:
+                git('update-index', '--force-remove', '-z', '--stdin', data=existing)
+        git('read-tree', '--prefix=duels/', 'HEAD:public/duels')
+    if not duels_only:
+        put('.nojekyll', b'')
+        put('x5.json', json.dumps(dict(origin=origin)).encode())
+        html = git('show', ':index.html').decode()
+        html = re.sub(r'href="(?:\.|https://[\w-]+\.trycloudflare\.com)/downloads/', 'href="' + origin + '/downloads/', html)
+        html = re.sub(r'下载安卓原生版 0\.42\.0(?:（仅本地试玩）)*', '下载安卓原生版 0.42.0（仅本地试玩）', html)
+        put('index.html', html.encode())
     tree = git('write-tree').decode().strip()
     if parent and git('rev-parse', parent[1] + '^{tree}').decode().strip() == tree:
         print('Pages already current')
@@ -82,6 +89,9 @@ def publish(index, refresh):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--refresh-x5', action='store_true', help='Keep published code and only update tunnel URL')
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument('--refresh-x5', action='store_true', help='Keep published code and only update tunnel URL')
+    options.add_argument('--duels-only', action='store_true', help='Update only the two standalone battle trials')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
-        publish(os.path.join(temp, 'index'), parser.parse_args().refresh_x5)
+        publish(os.path.join(temp, 'index'), args.refresh_x5, args.duels_only)
