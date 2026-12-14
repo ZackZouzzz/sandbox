@@ -25,6 +25,7 @@ function report(m,target,at,random){
     battle=campaignGrid(combat(),'bandits',target,m.formation,m.army,m.team,at,m.bonus,null);
     if(!resolveGrid(battle,{start:at,round:1,finish:true},at))throw Error('野战军令未完成');
   }else battle=combat().create(count(m.army),m.formation,'bandits',at,random,m.bonus,{...m.army},m.team,null,target);
+  battle.slot=m.slot;
   battle.encounter=target.tier;
   battle.wild={name:target.name,kind:target.kind||'野外遭遇',terrain:target.terrain};
   m.army={...battle.playerUnits};
@@ -48,7 +49,7 @@ function duel(w,m,def,n,at,random){
   const reverse=event=>({...event,side:event.side==='enemy'?'ally':'enemy'});
   const rounds=fight.rounds.map(r=>({...r,player:r.enemy,enemy:r.player,playerUnits:r.enemyUnits,enemyUnits:r.playerUnits,
     playersLost:r.enemiesLost,enemiesLost:r.playersLost,effects:r.effects.map(reverse),hits:r.hits.map(reverse),caps:[]}));
-  def.reports.push({...fight,formation:def.formation,commander:def.team[0]||null,team:def.team,alliance:alliance(def.team),
+  def.reports.push({...fight,slot:def.slot,formation:def.formation,commander:def.team[0]||null,team:def.team,alliance:alliance(def.team),
     wild:{name:'迎击第 '+m.no+' 路军',kind:'野外截击'},opponent:{name:m.team[0]?.name||'截击军阵',formation:m.formation,troops:fight.count,team:m.team},
     army:fight.enemyArmy,enemyArmy:fight.army,count:site.troops,player:fight.enemy,enemy:fight.player,
     outcome:{win:'loss',draw:'draw',loss:'win'}[fight.outcome],playerUnits:rounds[rounds.length-1].playerUnits,rounds});
@@ -171,7 +172,7 @@ export function worldCommand(w,who,game,op,args,now,random=Math.random){
   if(op==='wildLocate'||op==='wildCancel'){
     const host=findInvitation(w,args[0]);if(!host)return '约战码已失效或已应约';
     if(op==='wildLocate'){
-      if(h.active||s.mission)return '已有部队在外';
+      if(s.armyVersion===2?Object.values(h.reservations||{}).some(p=>p.rally):h.active||s.mission)return '已有部队在外';
       h.invitation=host.id;return '已找到约战，可核对目标并编队';
     }
     if(host.who!==who)return '只能撤回自己的约战';
@@ -185,7 +186,13 @@ export function worldCommand(w,who,game,op,args,now,random=Math.random){
   const host=op==='wildJoin'&&findInvitation(w,intent);
   if(op==='wildJoin'&&(!host||host.id!==h.invitation||host.node!==id||host.generation!==generation||host.who===who))return '约战已变，请重新核对约战码';
   if(!n||n.generation!==generation||n.status==='cooldown'||!sight(h,n,now,w,who))return '军情已变，请重新侦察';
-  if(h.active||s.mission)return '已有部队在外';
+  if(s.armyVersion===2){
+    const reserved=Object.values(h.reservations||{});
+    if(reserved.some(p=>p.node===id))return '已派队讨伐此营，请改选目标';
+    if(rally&&reserved.some(p=>p.rally))return '已有约战，请先完成该约战';
+    const reason=game.field.orderBlock(id,ids,army);
+    if(reason)return reason;
+  }else if(h.active||s.mission)return '已有部队在外';
   if(!validParty(game,army,form,ids))return '请核对编队，至少需要 '+(n.large?300:6)+' 名士兵';
   if(count(army)>game.commandLimit(ids))return '超过统兵上限，'+game.commandText(ids);
   if(n.rally)return '该营已由双军接战';
@@ -201,7 +208,15 @@ export function worldCommand(w,who,game,op,args,now,random=Math.random){
   w.marches[key]={id:key,no,who,grid,node:id,generation,phase:'march',intent,opponent,army:{...army},initial:{...army},initialCount:count(army),
     team:ids.map(game.commandProfile),town:s.levels.town,formation:form,bonus:Object.keys(s.campaign).length*.05,reports:[],
     ...r,start:now,arrive:now+r.travel,due:now+r.travel,fullTravel:full.travel,fullLength:lengthOf(full.path)};
-  s.wallet.food-=r.cost;h.active=key;
+  s.wallet.food-=r.cost;
+  if(s.armyVersion===2){
+    const slot=game.field.slotFor(ids);
+    if(!h.reservations)h.reservations={};
+    h.reservations[key]={slot,kind:'wild',node:id,name:kinds[n.kind].name,rally,army:{...army},count:count(army),team:ids.map(index=>({index})),formation:form};
+    game.field.remember(slot,form,army);
+    w.marches[key].slot=slot;
+  }
+  if(!h.active||rally)h.active=key;
   if(op==='wildInvite')return reserve(w,w.marches[key],now,random);
   if(host){launchPair(w,n,host,w.marches[key],now);delete h.invitation;return '双军已出发，先到的一队将等候友军';}
   return '第 '+no+' 路军出发，行粮 −'+r.cost;
@@ -218,7 +233,7 @@ export function worldView(w,who,game,now,army,opponent){
       contribution:n.contributions[who]?.damage||0,deadline:n.deadline});
   }
   const boss=w.nodes.find(n=>n.kind==='chief');
-  const marches=Object.values(w.marches).filter(m=>m.phase!=='invite'&&view.some(n=>n.id===m.node)).map(m=>({id:m.id,node:m.node,mine:m.who===who,no:m.no,
+  const marches=Object.values(w.marches).filter(m=>m.phase!=='invite'&&view.some(n=>n.id===m.node)).map(m=>({id:m.id,node:m.node,mine:m.who===who,no:m.no,slot:m.who===who?m.slot:undefined,
     phase:m.phase,path:m.path,from:m.from,to:m.to,start:m.start,arrive:m.arrive,due:m.due,geo:m.phase==='march'||m.phase==='return'?position(m,now):m.to}));
   const news=boss.status!=='cooldown'?'黑山首领现身淮南':boss.due-now<=5*minute?'淮南异动 · 首领将于 '+Math.ceil((boss.due-now)/1000)+' 秒后现身':'';
   const day=Math.floor((now+480*minute)/(1440*minute)),daily=w.daily[who];

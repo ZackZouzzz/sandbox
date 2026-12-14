@@ -1,3 +1,4 @@
+import {fieldCommand} from './systems/field-command';
 import {challenge,orderJourney,equipRelic} from './systems/journey';
 import {worn} from './systems/journey-data';
 import {campaignGrid,resolveGrid} from './systems/grid-campaign';
@@ -76,7 +77,7 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     lastDraw: null, preparation:null, preparationSerial:0, crossing:null, mission: null, reports: [], recruited: 0, territory: {}, campaign: {},
     units:combat.spearRoster(0), heroProgress:{}, guideDone:false, recoveryHiddenFor:null,
     eliteVictories:{},frontRegion:null,frontCollapsed:false,roadDay:-1,waterDays:{},roadGrain:0,regionChoices:{}, expeditionClaims:{}, convoyTrips:0, bridge:'quiet',ridgeCavalry:false,
-    newsResolved:{}, expeditionTeams:{},
+    newsResolved:{}, expeditionTeams:{}, wings:[],posts:[],loadouts:{},fieldSerial:0,
     log: '青川城已就绪。田林矿已自动开工，可先招将或征兵。'
   });
   let saveAvailable = true;
@@ -127,7 +128,7 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     try {
       if(storage.read()===stored)return false;
       const next=read();
-      if(state.mission && !state.mission.grid && next.mission?.start===state.mission.start)next.mission=state.mission;
+      if(!combat.large&&state.mission && !state.mission.grid && next.mission?.start===state.mission.start)next.mission=state.mission;
       if(next.armyVersion!==state.armyVersion&&publish){location.reload();throw Error('军制已切换');}
       Object.assign(state,next);
       prepareProduction(Date.now());
@@ -283,7 +284,7 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
   }
   function retrain(from,to,n){
     if(!combat.large||state.mission||state.hunt?.active||from===to||
-       ![from,to].every(k=>combat.unitIds.includes(k))||!Number.isSafeInteger(n)||n<=0||n>state.units[from])return '';
+       ![from,to].every(k=>combat.unitIds.includes(k))||!Number.isSafeInteger(n)||n<=0||n>game.field.available()[from])return '';
     const cost=quote(to,n).cost;
     if(!canAfford(cost))return '';
     pay(cost);state.units[from]-=n;state.units[to]+=n;
@@ -315,7 +316,8 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     const gained=accrue(state.recruit,now);
     const changed=refreshDay(state.recruit,now);
     state.wallet.elite+=gained;
-    const healed=recover(state,now);
+    const recalled=game.field.releasePosts(now);
+    const healed=recover(state,now)||recalled;
     if(gained||changed||healed)persist();
     return Boolean(gained||changed||healed);
   }
@@ -403,7 +405,9 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
   }
   function saveExpeditionTeam(slot,ids){
     if(!Number.isInteger(slot)||slot<0||slot>=expeditionSlots||!(Array.isArray(ids)&&(!ids.length||validExpeditionTeam(ids))))return '';
+    if(combat.large&&game.field.unitsOut().some(m=>m.slot===slot))return '该队在外，归营后可改编';
     if(!state.expeditionTeams)state.expeditionTeams={};
+    if(state.expeditionTeams[slot]?.join()!==ids.join())delete state.loadouts[slot];
     if(ids.length)state.expeditionTeams[slot]=ids.slice();
     else delete state.expeditionTeams[slot];
     persist();
@@ -711,14 +715,14 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     const d=state.preparation;if(!d||d.id!==id)return '';
     if(action==='discard'){state.preparation=null;persist();return '已撤下横江草案';}
     if(action!=='stock')return '';
-    const next=availableArmy(combat,d,state.units);
+    const next=availableArmy(combat,d,game.field.available());
     if(!next)return '现兵不足以组成该打法的队伍';
     d.army=next;d.id=++state.preparationSerial;persist();return '已按现兵重配，请核对后出征';
   }
   function preparationBatch(unit){
     const d=state.preparation;if(!d||!Object.hasOwn(combat.unitTypes,unit))return null;
     const spec=jobSpec('camp',unit);
-    const amount=Math.min(spec.amount,d.army[unit]-state.units[unit],freeBeds());
+    const amount=Math.min(spec.amount,d.army[unit]-game.field.available()[unit],freeBeds());
     if(amount<=0)return null;
     if(combat.large)return quote(unit,amount);
     const portion=amount/spec.amount;
@@ -743,17 +747,20 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     return dispatch(targetId,formation,combat.total(army),now,null,army,ids,null,order,null,true);
   }
   function issueGrid(command,now=clockNow()){
-    const m=state.mission;
+    const m=game.field.attacks().find(order=>order.start===command?.start);
     if(!resolveGrid(m,command,now))return '';
     persist();
     return m.outcome?'战局已定，等待归营':'第 '+m.rounds.length+' 回合已记录';
   }
   function dispatch(targetId,formation,count,now,random,army,commanderId,route,order=null,preparedId=null,grid=false){
-    if (state.mission || state.hunt?.active || !Object.hasOwn(combat.targets,targetId) || combat.targets[targetId].archived || campaignLock(targetId,now) || !Object.hasOwn(combat.formations,formation) ||
+    if (!Object.hasOwn(combat.targets,targetId) || combat.targets[targetId].archived || campaignLock(targetId,now) || !Object.hasOwn(combat.formations,formation) ||
         !Number.isInteger(count) || count<combat.MIN_TROOPS || count>state.wallet.troops) return '';
     if (combat.total(army)!==count || combat.unitIds.some(id=>!Number.isInteger(army[id]) || army[id]<0 || army[id]>state.units[id])) return '';
     const ids=Array.isArray(commanderId)?commanderId:commanderId===null?[]:[commanderId];
     if(ids.length>3||new Set(ids).size!==ids.length||ids.some(id=>!state.owned.includes(id)))return '';
+    const block=game.field.orderBlock(targetId,ids,army);
+    if(block)return combat.large?block:'';
+    if(combat.large)now=Math.max(Math.floor(now),...game.field.attacks().map(m=>m.start+1));
     if(Object.hasOwn(shudaoSites,targetId)){
       const blocked=departureBlock(targetId,personalSlots(state),now,shudaoSites[targetId].march);
       if(blocked)return blocked;
@@ -763,11 +770,17 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     if(count>commandLimit(ids))return '';
     const team=ids.map(commandProfile);
     const commander=team[0];
-    const bonus=Object.keys(state.campaign).length*.05,pact=regionalPact(site.region),target=route||orderedTarget(site,order);
+    const guards=game.field.coverage(targetId,now);
+    const bonus=Object.keys(state.campaign).length*.05+guards.percent/100,pact=regionalPact(site.region),target=route||orderedTarget(site,order);
     const ration=combat.large&&!route?marchFood(count,site):0;
     if(state.wallet.food<ration)return '行粮不足，需 '+ration+' 粮草，请先收割农田';
-    state.mission=grid?campaignGrid(combat,targetId,target,formation,army,team,now,bonus,pact):
-      combat.create(count,formation,targetId,now,random,bonus,army,team,pact,target);
+    const rolls=[];
+    const sample=()=>{const value=random();rolls.push(value);return value;};
+    const next=grid?campaignGrid(combat,targetId,target,formation,army,team,now,bonus,pact):
+      combat.create(count,formation,targetId,now,combat.large?sample:random,bonus,army,team,pact,target);
+    if(state.mission)state.wings.push(state.mission);
+    state.mission=next;
+    game.field.register(next,ids,target,bonus,guards,rolls,route);
     if(combat.large&&!route){
       state.wallet.food-=ration;
       state.mission.ration=ration;
@@ -800,12 +813,23 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     return complete((commander?.name||'青川城')+'率 '+count+' 名士兵，正前往'+combat.targets[targetId].name);
   }
   function settleBattle(now = Date.now()) {
-    const mission = state.mission;
-    if(mission?.grid&&!mission.outcome&&now>=mission.battleEnd){
-      if(!resolveGrid(mission,null,now,true))return '';
-      persist();
+    const orders=game.field.attacks();
+    let auto=false;
+    for(const m of orders){
+      if(m.grid&&!m.outcome&&now>=m.battleEnd&&resolveGrid(m,null,now,true))auto=true;
     }
-    if (!mission || now<mission.end || !mission.outcome) return '';
+    const due=orders.filter(m=>m.outcome&&now>=m.end).sort((a,b)=>a.end-b.end||a.start-b.start);
+    if(!due.length){
+      if(auto)persist();
+      return '';
+    }
+    const pending=orders.filter(m=>!due.includes(m));
+    state.mission=pending.shift()||null;
+    state.wings=pending;
+    return complete(due.map(m=>settleOne(m,now)).join(' ／ '));
+  }
+  function settleOne(mission,now) {
+    delete mission.supportPlan;
     const losses = mission.count-mission.player;
     if (mission.army) {
       for (const id of combat.unitIds) state.units[id] -= mission.army[id]-mission.playerUnits[id];
@@ -854,12 +878,13 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     }
     dailyProgress('fought',now);
     state.reports = [mission,...state.reports].slice(0,12);
-    state.mission = null;
-    return complete((mission.convoy?.name||target.name)+' · '+combat.outcomes[mission.outcome]+
+    return (mission.slot>=0?'队伍 '+(mission.slot+1)+' · ':'')+(mission.convoy?.name||target.name)+' · '+combat.outcomes[mission.outcome]+
       ' · '+(mission.player?'归营 '+mission.player+' 人':'队伍已全军覆没')+conquest+
-      (mission.commander?' · '+mission.commander.name+'战功 +'+mission.xp:'')+' · 战报已存档');
+      (mission.commander?' · '+mission.commander.name+'战功 +'+mission.xp:'')+' · 战报已存档';
   }
   const game = {get freight(){return freight;},syncRules,mobilize,freeBeds,quote,enqueue,heal,healCost,refill,retrain,restorePlan,marchFood,startJourney,journeyOrder,wearRelic,marchGrid,issueGrid,weeklyGrid,weeklyOrder,orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
+  game.field=fieldCommand(game,()=>combat,complete);
+  for(const op of ['issueField','recallPost','saveLoadout'])game[op]=game.field[op];
   if(publish)globalThis.Sanguo=game;
   return game;
 }

@@ -20,10 +20,10 @@ export function preparationPane(g,b){
     '<button type="button" class="btn secondary" data-expedition="open">出征武将 · 管理队伍</button></div><p>'+g.commandText(d.team)+' · 主城可驻 '+g.troopCap()+' 人</p>'+(d.team.length?'<p>'+g.commandGrowth(d.team)+'</p>':'')+
     (chapter.step==='final'?'<p>江东争渡 · '+chapter.route.effect+'</p>':'')+'<div class="build-list">'+b.unitIds.map(k=>{
       const missing=s.missing[k];
-      return '<div class="stat"><strong>'+b.unitTypes[k].name+'　'+d.army[k]+' 人</strong><small>在册 '+g.state.units[k]+' 人'+(missing?' · 缺 '+missing+' 人':' · 已备齐')+'</small>'+
+      return '<div class="stat"><strong>'+b.unitTypes[k].name+'　'+d.army[k]+' 人</strong><small>城内可用 '+g.field.available()[k]+' 人'+(missing?' · 缺 '+missing+' 人':' · 已备齐')+'</small>'+
         (missing?action('camp','去征'+b.unitTypes[k].name,'data-unit="'+k+'"'):'')+'</div>';
     }).join('')+'</div><p>'+(s.needed?'待补　'+s.shortage:'兵力已齐，确认后向横江火船营进军。')+'</p>'+
     (s.hint?'<p>'+s.hint+'</p>':'')+(s.blocked?'<p>'+s.blocked+'</p>':'')+
-    (s.needed&&availableArmy(b,d,g.state.units)?action('stock','按现兵重配'):'')+
+    (s.needed&&availableArmy(b,d,g.field.available())?action('stock','按现兵重配'):'')+
     action('confirm','确认出征横江','',!s.ready||!g.assignedPreparationTeam())+action('dismiss','稍后再备')+action('discard','撤下草案')+'</section>';
 }

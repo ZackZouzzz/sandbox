@@ -37,7 +37,7 @@ export function departureBlock(id,slots,now,travel){
 
 export function personalSlots(state){
     const slots={};
-    for(const m of [state.mission,...state.reports]){
+    for(const m of [state.mission,...(state.wings||[]),...state.reports]){
       if(!m||!Object.hasOwn(shudaoSites,m.targetId)||slots[m.targetId])continue;
       slots[m.targetId]={...m,owner:'local',until:m.battleEnd+(m.outcome==='win'?shudaoSites[m.targetId].respawn:4000)};
     }

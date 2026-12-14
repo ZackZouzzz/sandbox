@@ -29,7 +29,7 @@ export function launchPair(w,n,host,guest,now){
   event(w,now,n,'第 '+host.no+'、'+guest.no+' 路军相约合击');
 }
 export function rallyView(w,who,h,now){
-  const own=w.marches[h?.active],host=own?.leader?w.marches[own.leader]:own?.phase==='invite'?own:w.marches[h?.invitation];
+  const candidate=w.marches[h?.active],own=candidate?.leader||candidate?.phase==='invite'?candidate:null,host=own?.leader?w.marches[own.leader]:own?.phase==='invite'?own:w.marches[h?.invitation];
   if(!host||(host.phase!=='invite'&&!own?.leader))return null;
   const parties=[host,w.marches[host.peer]].filter(Boolean).map(m=>({
     no:m.no,mine:m.who===who,commander:m.team[0]?.name||'守备队',size:m.initialCount,phase:m.phase,travel:m.fullTravel,landing:m.landing||0,due:m.due

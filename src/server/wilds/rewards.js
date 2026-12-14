@@ -40,7 +40,8 @@ export function deliver(w,who,game){
   const s=game.state,h=huntState(s);
   for(const letter of mail){
     const r={...letter.reward};if(!letter.team?.length)delete r.xp;
-    if(letter.done && h.active===letter.done)h.active=null;
+    if(letter.done&&h.reservations)delete h.reservations[letter.done];
+    if(letter.done&&h.active===letter.done)h.active=Object.keys(h.reservations||{})[0]||null;
     if(letter.losses)for(const [k,v] of Object.entries(letter.losses)){s.units[k]-=v;s.wallet.troops-=v;}
     for(const key of ['food','wood','stone'])s.wallet[key]+=r[key]||0;
     if(s.armyVersion===2&&letter.reports?.length)s.lastArmy={...letter.reports[0].army};

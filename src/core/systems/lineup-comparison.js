@@ -20,7 +20,7 @@ export function createLineupComparison(b){
   }
   function evaluate(g,env,line,i){
     const {army,team,formation}=line,n=b.total(army),target=orderedTarget(env.target,line.order);
-    if(b.unitIds.some(k=>!Number.isInteger(army[k])||army[k]<0||army[k]>g.state.units[k]))return {error:'兵数超出当前库存或尚未填完'};
+    if(b.unitIds.some(k=>!Number.isInteger(army[k])||army[k]<0||army[k]>(g.field?.available()||g.state.units)[k]))return {error:'兵数超出当前库存或尚未填完'};
     if(n<(env.min||b.MIN_TROOPS)||n>(env.max??Infinity))return {error:env.max?'护运需编入 '+env.min+'–'+env.max+' 人':'至少编入 '+b.MIN_TROOPS+' 人'};
     if(team.length>3||new Set(team).size!==team.length||team.some(h=>!g.state.owned.includes(h)))return {error:'请调整上阵武将'};
     if(target.road==='relief'&&!team.length)return {error:'迎击援军须带将出战'};

@@ -233,7 +233,7 @@ export function initInterface() {
       chapter.actions.map(([op,label])=>'<button class="btn secondary" data-crossing="'+op+'">'+label+'</button>').join('')+'</section>':'';
     const weeklyEntry=chapterVisible?'<button class="btn secondary" data-east-weekly>江东周战役</button>':'';
     pane.innerHTML=reviewing?preparationPane(g,combat):
-      ((tab==='build'||tab==='battle')?preparationLink(g,combat):'')+(tab==='build'?(selected!=='camp'?levy.notice():'')+journeyEntry(state)+weeklyEntry+chapterHtml:'')+views[tab]()+(tab==='battle'?(weeklyEntry||(state.campaign.hefei?'<button class="btn secondary" data-east-weekly>江东周战役 · 周战报</button>':''))+chapterHtml:'');
+      ((tab==='build'||tab==='battle')?battle.desk()+preparationLink(g,combat):'')+(tab==='build'?(selected!=='camp'?levy.notice():'')+journeyEntry(state)+weeklyEntry+chapterHtml:'')+views[tab]()+(tab==='battle'?(weeklyEntry||(state.campaign.hefei?'<button class="btn secondary" data-east-weekly>江东周战役 · 周战报</button>':''))+chapterHtml:'');
     if(tab==='draw')updateClock(state,g.clockNow());
     pane.scrollTop = scroll;
     const rounds=pane.querySelector('.round-pills');
@@ -357,7 +357,7 @@ export function initInterface() {
   const campaignView=initGridPractice(true);
   function enterGrid(report){
     const {start,targetId}=report;
-    const current=()=>[state.mission,...state.reports].find(m=>m?.grid&&m.start===start&&m.targetId===targetId);
+    const current=()=>[...g.field.attacks(),...state.reports].find(m=>m?.grid&&m.start===start&&m.targetId===targetId);
     const send=cmd=>transact(async()=>{
       const m=current();
       if(m&&!m.outcome&&m.rounds.length+1===cmd.round)await g.issueGrid(cmd);
@@ -437,6 +437,20 @@ export function initInterface() {
     expeditionEditor=true;switchTab('heroes',true);
   }
   async function handleButton(el){
+    if(el.dataset.fieldRecall){
+      const msg=await g.recallPost(Number(el.dataset.fieldRecall));
+      update(Date.now());if(msg)showMessage(msg);return;
+    }
+    if(el.dataset.fieldView||el.dataset.fieldAid||el.dataset.fieldPost||el.hasAttribute('data-field-next')){
+      const m=g.field.attacks().find(v=>v.start===Number(el.dataset.fieldAid));
+      const post=state.posts.find(p=>p.serial===Number(el.dataset.fieldPost));
+      if(el.dataset.fieldView)battle.watch(Number(el.dataset.fieldView));
+      else battle.another(m?.targetId||post?.targetId);
+      switchTab('battle',true);
+      if(m||post)($('field-actions')||$('pane')).scrollIntoView({block:'center'});
+      else if(matchMedia('(max-width:760px)').matches)$('realm-map').scrollIntoView({block:'start'});
+      return;
+    }
     if(el.dataset.muster){
       const op=el.dataset.muster;
       if(op==='camp'){
@@ -500,6 +514,7 @@ export function initInterface() {
       if(confirmed&&!g.assignedPreparationTeam())return;
       const msg=confirmed?await g.confirmPreparation(id):await g.adjustPreparation(id,op);
       if(msg)showMessage(msg);
+      if(confirmed&&!state.preparation&&state.mission)battle.watch(state.mission.start);
       if(!state.preparation)switchTab(confirmed?'battle':'build',true);else update(Date.now());
       return;
     }
@@ -551,7 +566,7 @@ export function initInterface() {
         switchTab('battle',true);
         (pact?pane.querySelector('.region-event')||pane:pane).scrollIntoView({block:'nearest'});
       }else if(a.op==='mission'){
-        battle.pickTarget(state.mission.targetId);switchTab('battle',true);pane.scrollIntoView({block:'nearest'});
+        battle.watch(state.mission.start);switchTab('battle',true);pane.scrollIntoView({block:'nearest'});
       }else if(a.op==='hunt'){$('open-wilds').click();}
       else{
         const message=a.op==='upgrade'?await g.upgrade(a.id):await g.work(a.id,Date.now(),'spear');
@@ -574,7 +589,7 @@ export function initInterface() {
       if(brief?.kind==='preparation')return openPreparation();
       if(brief?.kind==='hunt')return $('open-wilds').click();
       if(brief?.kind==='camp'){selected='camp';battle.selectMap('town');return switchTab('build',true);}
-      if(brief?.kind==='mission'){battle.pickTarget(state.mission.targetId);return switchTab('battle',true);}
+      if(brief?.kind==='mission'){battle.watch(state.mission.start);return switchTab('battle',true);}
       return;
     }
     if(el.id==='switch-save')return chooseCloud(!g.cloud);
@@ -639,7 +654,7 @@ export function initInterface() {
         return switchTab('build',true);
       }
       if(el.dataset.battle==='grid-open'||el.dataset.battle==='grid-finish'){
-        const m=state.mission;
+        const m=battle.focusBattle();
         if(!m?.grid||g.clockNow()<m.arrive)return;
         if(el.dataset.battle==='grid-open')return enterGrid(m);
         if(!m.outcome){
@@ -684,22 +699,21 @@ export function initInterface() {
   }
   buildMarkers();
   battle.buildMarkers();
-  if(!g.cloud)void transact(()=>{const changed=g.reconcile();if(g.settleBattle(state.mission?.grid?g.clockNow():Date.now())||changed)update(Date.now());});
+  if(!g.cloud)void transact(()=>{const changed=g.reconcile();if(g.settleBattle(combat.large||state.mission?.grid?g.clockNow():Date.now())||changed)update(Date.now());});
   const missionTarget = globalThis.SanguoBattle.targets[state.mission?.targetId];
   if (missionTarget?.region || missionTarget?.archived) {
     battle.selectRegion(missionTarget.region);
-    if (missionTarget.region) battle.pickTarget(state.mission.targetId);
+    if(combat.large)battle.watch(state.mission.start);
+    else if (missionTarget.region) battle.pickTarget(state.mission.targetId);
     switchTab('battle');
-  } else if (state.mission) switchTab('battle');
+  } else if (state.mission) {if(combat.large)battle.watch(state.mission.start);switchTab('battle');}
   else update(Date.now());
   let lastTimer = '',syncPending=false,nextCloudSync=0;
   setInterval(() => {
     const now = Date.now();
     const serverNow=g.clockNow();
-    const mission=state.mission;
-    const due=mission&&(mission.grid
-      ?(mission.outcome?mission.end:mission.battleEnd)<=serverNow
-      :mission.end<=(g.cloud?serverNow:now));
+    const due=state.posts.some(p=>p.end&&p.end<=serverNow)||g.field.attacks().some(m=>
+      (m.grid&&!m.outcome?m.battleEnd:m.end)<=(combat.large||m.grid||g.cloud?serverNow:now));
     const creditDue=serverNow-state.recruit.cursor>=3600000;
     const day=Math.floor((serverNow+8*3600000)/86400000);
     const scheduled=due||state.ward?.light.some(j=>j.end<=serverNow)||creditDue||day>state.recruit.daily.day;
@@ -711,16 +725,16 @@ export function initInterface() {
           const message=await g.sync();
           if(old!==JSON.stringify(state))update(now);
           if(message)showMessage(message);
-        }).catch(()=>showMessage('云端同步暂缓')).finally(()=>{syncPending=false;nextCloudSync=Date.now()+(state.mission?1000:10000);});
+        }).catch(()=>showMessage('云端同步暂缓')).finally(()=>{syncPending=false;nextCloudSync=Date.now()+(state.mission||state.hunt?.active||state.posts.some(p=>p.recall)?1000:10000);});
       }
     }else if(scheduled)void transact(()=>{
-      const changed=g.reconcile(), finished=state.mission, result=g.settleBattle(finished?.grid?serverNow:now);
+      const changed=g.reconcile(),result=g.settleBattle(combat.large||state.mission?.grid?serverNow:now);
       if(changed||result)update(now);
-      if(result){showMessage(result);if(finished.outcome==='win')audio.effect('victory');}
+      if(result){showMessage(result);if(state.reports[0]?.outcome==='win')audio.effect('victory');}
     });
     if(tab==='draw')updateClock(state,serverNow);
     globalThis.SanguoBattleDetail.tick(now);
-    if(news.refresh()||state.mission)battle.updateMap(now,tab==='battle');
+    if(news.refresh()||state.mission||state.posts.length)battle.updateMap(now,tab==='battle');
     if (tab==='battle') {
       battle.updateSupply(now);
       const frame = battle.tick(now);

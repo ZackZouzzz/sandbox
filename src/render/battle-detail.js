@@ -24,7 +24,7 @@ export function initDetailedView(){
   });
   function setText(id,value){const node=get(id);if(node.textContent!==value)node.textContent=value}
   function progress(){
-    return session.live?b.progress(g.state.mission?.start===session.report.start?g.state.mission:null,g.clockNow()):null;
+    return session.live?b.progress(g.field.attacks().find(m=>m.start===session.report.start&&m.targetId===session.report.targetId)||null,g.clockNow()):null;
   }
   function available(){
     const p=progress();

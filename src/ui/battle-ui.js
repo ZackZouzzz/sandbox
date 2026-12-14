@@ -17,6 +17,7 @@ import {roadResult,roadPreview,districts} from '../core/systems/grain-road';
 import {attachAtlasLabels} from './atlas-labels';
 import {theatreBounds,theatreLabels,theatreImage,siteBuilding} from '../render/campaign-art';
 import './cartography.css';
+import {fieldDesk,fieldNote} from './field-desk'
 import {lossNote} from './muster'
 import {convoySite} from '../core/systems/convoy';
 import {convoyLedger,convoyStation} from './convoy';
@@ -38,6 +39,9 @@ export function initBattleView() {
   let expeditionSlot=null,order='volley';
   let replay = null;
   const map = document.getElementById('battle-map');
+  const field=g.field,desk=fieldDesk(g,b,map,project,theatreBounds);
+  const stock=()=>field.available();
+  let watching;
   const mapPins = document.getElementById('battle-markers');
   const layoutAtlas=attachAtlasLabels(document.getElementById('realm-map'),mapPins,document.getElementById('atlas-leaders'));
   const line = map.querySelector('.march-route');
@@ -67,6 +71,7 @@ export function initBattleView() {
   }
 
   function selectMap(mode) {
+    if(b.large){watching=null;replay=null;}
     comparison.clear();
     routeId=null;
     selectedArmy=null;
@@ -129,18 +134,19 @@ export function initBattleView() {
       if(targets[id].news){
         const event=g.militaryNews('field',g.clockNow());
         const visible=mapMode==='world'&&region===targets[id].region&&
-          ((event?.target===id&&!event.resolved)||state.mission?.targetId===id);
+          ((event?.target===id&&!event.resolved)||field.attacks().some(m=>m.targetId===id));
         if(item.hidden===visible){item.hidden=!visible;relayout=true;}
       }
       if(targets[id].road){
         const hide=!(mapMode==='world'&&region===targets[id].region&&state.campaign[districts[region].gate]);
         if(item.hidden!==hide){item.hidden=hide;relayout=true;}
       }
-      item.setAttribute('aria-pressed', String(active && !item.hidden && id===(state.mission?.targetId ?? currentTarget())));
+      item.setAttribute('aria-pressed', String(active && !item.hidden && id===(focusBattle()?.targetId ?? currentTarget())));
       item.classList.toggle('controlled',Object.hasOwn(state.territory,id)||Boolean(state.campaign[id]||state.eliteVictories?.[id]));
     }
     const mission = state.mission;
     if(relayout)layoutAtlas();
+    if(b.large)return desk.paint(g.clockNow(),mapMode==='world',region);
     const target = mission && targets[mission.targetId];
     map.hidden = !target || target.archived || (mapMode==='world' ? !target.region || (region&&target.region!==region) : inWorld(target));
     if (map.hidden) return;
@@ -173,15 +179,23 @@ export function initBattleView() {
   const button = (label,action,opts={}) => '<button class="btn'+(opts.main?'':' secondary')+'" data-battle="'+action+'" '+(opts.disabled?'disabled':'')+'>'+label+'</button>';
   const currentExpedition=()=>{
     const squads=g.expeditionTeams();
-    return expeditionSlot??squads.findIndex(Boolean);
+    const free=b.large?field.freeSlot():-1;
+    return expeditionSlot??(free>=0?free:squads.findIndex(Boolean));
   };
   const teamIds=()=>g.expeditionTeams()[currentExpedition()]||[];
   function pickExpedition(slot){
-    if(g.expeditionTeams()[slot])expeditionSlot=slot;
+    if(!g.expeditionTeams()[slot])return;
+    expeditionSlot=slot;
+    if(b.large){
+      const plan=state.loadouts[slot];
+      formation=plan?.formation||'wedge';
+      selectedArmy=plan?{...plan.army}:null;
+      comparison.clear();
+    }
   }
   const commanderId=()=>teamIds()[0]??null;
   function armyLimit(){
-    return Math.min(g.commandLimit(teamIds()),selectedRoute()?freight.max:Infinity,b.total(state.units));
+    return Math.min(g.commandLimit(teamIds()),selectedRoute()?freight.max:Infinity,b.total(stock()));
   }
   function suggestedArmy(target) {
     const suggested = b.large?(target.suggested||Math.ceil(target.troops*1.25)):target?.region ? Math.max(8,Math.ceil(target.troops*1.5)) : 16;
@@ -190,23 +204,24 @@ export function initBattleView() {
     const result = b.spearRoster(0);
     let open=Math.min(armyLimit(),suggested);
     for (const id of priority) {
-      result[id]=Math.min(state.units[id],open);
+      result[id]=Math.min(stock()[id],open);
       open-=result[id];
     }
     return result;
   }
-  const army = () => selectedArmy || suggestedArmy(plannedTarget());
+  const army = () => selectedArmy || (!selectedRoute()&&state.loadouts[currentExpedition()]?.army) || suggestedArmy(plannedTarget());
+  const campaignBonus=()=>Object.keys(state.campaign).length*.05+field.coverage(currentTarget()).percent/100;
   function optimizeArmy(){
     const target=orderedTarget(plannedTarget(),order),limit=armyLimit();
     const total=Math.min(limit,Math.max(selectedRoute()?freight.min:MIN_TROOPS,b.total(army())||b.total(suggestedArmy(target))));
     const team=teamIds().map(g.commandProfile),pact=g.regionalPact(target.region);
-    const bonus=Object.keys(state.campaign).length*.05+(team[0]?.attack||0);
-    return optimizeRoster(b,state.units,army(),total,roster=>b.openingStrength(roster,formation,target,bonus,pact,team));
+    const bonus=campaignBonus()+(team[0]?.attack||0);
+    return optimizeRoster(b,stock(),army(),total,roster=>b.openingStrength(roster,formation,target,bonus,pact,team));
   }
   const comparisonKey=()=>currentTarget()+'|'+(routeId||'');
   const draft=()=>({army:army(),formation,team:teamIds(),expeditionSlot:currentExpedition(),...(plannedTarget()?.veteran==='sanying'?{order}:{})});
   function compareReview(){
-    return comparison.review(g,{id:currentTarget(),target:plannedTarget(),bonus:Object.keys(state.campaign).length*.05,
+    return comparison.review(g,{id:currentTarget(),target:plannedTarget(),bonus:campaignBonus(),
       pact:g.regionalPact(targets[currentTarget()].region),...(selectedRoute()?{min:freight.min,max:freight.max}:{})},draft());
   }
   function comparisonPanel(){
@@ -232,8 +247,8 @@ export function initBattleView() {
     if(b.large&&!selectedRoute()&&g.marchFood(b.total(roster),plannedTarget())>state.wallet.food)return false;
     if(plannedTarget()?.road==='relief'&&!teamIds().length)return false;
     if(selectedRoute() && (!g.convoyUnlocked()||state.wallet.food<freight.deposit||b.total(roster)<freight.min||b.total(roster)>freight.max))return false;
-    return !state.mission && !state.hunt?.active && !g.campaignLock(currentTarget(),g.clockNow()) && b.total(roster)>=MIN_TROOPS &&
-      unitIds.every(id=>Number.isInteger(roster[id])&&roster[id]>=0&&roster[id]<=state.units[id]);
+    return !field.orderBlock(currentTarget(),teamIds(),roster) && !g.campaignLock(currentTarget(),g.clockNow()) && b.total(roster)>=MIN_TROOPS &&
+      unitIds.every(id=>Number.isInteger(roster[id])&&roster[id]>=0&&roster[id]<=stock()[id]);
   }
   function supplies(now) {
     const total = g.controlled();
@@ -290,7 +305,7 @@ export function initBattleView() {
   function teamControls(){
     const squads=g.expeditionTeams();
     const picks=squads.map((ids,slot)=>ids?'<button type="button" class="btn secondary expedition-pick" id="expedition-pick-'+slot+'" data-battle="expedition-pick" data-choice="'+slot+'" aria-pressed="'+(slot===currentExpedition())+'"><strong>'+
-      expeditionLabel(slot)+'</strong><small>'+ids.map(id=>g.heroes[id].name).join('、')+' · 可领 '+g.commandLimit(ids)+' 人</small></button>':'').join('');
+      expeditionLabel(slot)+(field.busy(ids)?' · 在外':'')+'</strong><small>'+ids.map(id=>g.heroes[id].name).join('、')+' · 可领 '+g.commandLimit(ids)+' 人</small></button>':'').join('');
     return '<div class="expedition-picks" aria-label="选择一支出征队伍">'+(picks||'<p class="hint">请先保存一支由三名武将组成的队伍。</p>')+
       '<button type="button" class="btn secondary" data-expedition="open">出征武将 · 管理队伍</button></div>';
   }
@@ -299,10 +314,10 @@ export function initBattleView() {
     if(b.total(roster)>g.commandLimit(teamIds()))return {level:'high',text:'超过统兵上限，请减兵或增派副将。'+g.commandText(teamIds())};
     if(selectedRoute()&&(b.total(roster)<freight.min||b.total(roster)>freight.max))return {level:'high',text:'护运限带 '+freight.min+' 至 '+freight.max+' 人，请调整编制。'};
     if (b.total(roster)<MIN_TROOPS) return {level:'waiting',text:'至少编入 '+MIN_TROOPS+' 人可评估战况。'};
-    if (unitIds.some(id=>!Number.isInteger(roster[id])||roster[id]<0||roster[id]>state.units[id])) {
+    if (unitIds.some(id=>!Number.isInteger(roster[id])||roster[id]<0||roster[id]>stock()[id])) {
       return {level:'high',text:'请将各兵种人数调整到可用范围内。'};
     }
-    const bonus=Object.keys(state.campaign).length*.05+(g.commandProfile(commanderId())?.attack||0);
+    const bonus=campaignBonus()+(g.commandProfile(commanderId())?.attack||0);
     const strength=b.openingStrength(roster,formation,orderedTarget(target,order),bonus,g.regionalPact(target.region),teamIds().map(g.commandProfile));
     if (strength<.65) return {level:'high',text:'高风险 · 兵力或克制差距大，可能全军覆没。'};
     if (strength<1.2) return {level:'even',text:'胜负接近 · 可能有较大伤亡，可加兵或换阵型。'};
@@ -365,7 +380,7 @@ export function initBattleView() {
     if(selectedRoute()||!acceptsGrid(site))return '';
     if(!canDeploy())return '<p class="hint">九宫出征需要一支三人出征队和至少 '+MIN_TROOPS+' 名士兵，须满足目标出征条件。</p>';
     const party=teamIds().map(g.commandProfile);
-    const m=campaignGrid(b,currentTarget(),orderedTarget(site,order),formation,army(),party,0,Object.keys(state.campaign).length*.05,g.regionalPact(site.region));
+    const m=campaignGrid(b,currentTarget(),orderedTarget(site,order),formation,army(),party,0,campaignBonus(),g.regionalPact(site.region));
     const initial=m.grid.opening,mod=fieldRound(initial);
     const guards=initial.units.slice(0,3).map(v=>'<span>'+v.name+' Lv.'+v.level+(v.command?' · 领 '+v.command.size+'/'+v.command.cap+'，亲卫':' · ')+unitTypes[v.type].short+v.hp+(v.boost?' · 成长 +'+Math.round(v.boost*100)+'%':'')+'</span>').join('<br>');
     const ground=unitIds.filter(k=>m.army[k]&&mod.multipliers[0][k].tags.length).map(k=>unitTypes[k].name+' '+mod.multipliers[0][k].tags.join('、')).join('；');
@@ -377,14 +392,14 @@ export function initBattleView() {
   function muster() {
     const roster = army();
     if(selectedRoute()&&state.wallet.troops<freight.min)return '<p class="hint">至少要有 '+freight.min+' 名护卫。</p>'+button('前往军营','camp');
-    if (state.wallet.troops<MIN_TROOPS) return '<div class="section"><p class="hint">至少需要 '+MIN_TROOPS+' 名士兵，先到军营训练并点兵入伍。</p>'+button('前往军营','camp')+'</div>';
+    if (b.total(stock())<MIN_TROOPS) return '<div class="section"><p class="hint">城内至少需要 '+MIN_TROOPS+' 名可调动士兵，可等待归营或前往军营。</p>'+button('前往军营','camp')+'</div>';
     return '<section class="muster-card"><h2 class="section-title">兵种 <small id="muster-count">'+b.total(roster)+' 人'+supplyNote()+'</small></h2><div class="muster-grid">'+unitIds.map(id=>
-      '<label class="muster-unit" for="muster-'+id+'">'+media.image(media.units[id],unitTypes[id].short,'unit-art')+'<span>'+unitTypes[id].name+'<small>可用 '+state.units[id]+'</small></span>'+
-      '<input id="muster-'+id+'" type="number" inputmode="numeric" step="1" min="0" max="'+state.units[id]+'" value="'+(Number.isFinite(roster[id])?roster[id]:'')+'" data-army-unit="'+id+'" '+(state.units[id]?'':'disabled')+'></label>'
+      '<label class="muster-unit" for="muster-'+id+'">'+media.image(media.units[id],unitTypes[id].short,'unit-art')+'<span>'+unitTypes[id].name+'<small>可用 '+stock()[id]+'</small></span>'+
+      '<input id="muster-'+id+'" type="number" inputmode="numeric" step="1" min="0" max="'+stock()[id]+'" value="'+(Number.isFinite(roster[id])?roster[id]:'')+'" data-army-unit="'+id+'" '+(stock()[id]?'':'disabled')+'></label>'
     ).join('')+'</div><div class="muster-shortcuts">'+button('一键最优配兵','suggest')+button('一键补满兵力','fill')+
     '</div><p class="hint">最优配兵按当前阵型和武将试算开局，补满则优先沿用现有配兵。</p></section>'+
     '<section class="muster-card"><h2 class="section-title">出征队伍 <small>可领 '+g.commandLimit(teamIds())+' 人</small></h2>'+teamControls()+bondPanel(teamIds().map(g.commandProfile),roster)+
-      '<details class="commander-details"><summary>查看武将技能与阵营</summary><p class="hint" id="commander-hint">'+commanderHint()+'</p></details><button id="deploy-army" class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>'+(selectedRoute()?'押粮 40 · 确认发车':comparison.key===comparisonKey()?'以方案 '+(comparison.slot?'B':'A')+' 出征':'派队出征')+'</button><div id="grid-offer">'+gridOffer()+'</div></section>';
+      '<details class="commander-details"><summary>查看武将技能与阵营</summary><p class="hint" id="commander-hint">'+commanderHint()+'</p></details><div id="field-actions">'+fieldControls()+'</div><button id="deploy-army" class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>'+(selectedRoute()?'押粮 40 · 确认发车':comparison.key===comparisonKey()?'以方案 '+(comparison.slot?'B':'A')+' 出征':'派队出征')+'</button><div id="grid-offer">'+gridOffer()+'</div></section>';
   }
   function setup(now) {
     if (mapMode==='world' && !region) return overview(now);
@@ -400,8 +415,9 @@ export function initBattleView() {
       : '<div class="battle-choices targets">'+Object.entries(targets).filter(([,item])=>!inWorld(item)).map(([id,item])=>
         '<button id="target-'+id+'" class="battle-choice" data-target="'+id+'" aria-pressed="'+(id===chosen)+'"><strong>'+item.name+'</strong><small>'+item.kind+' · '+item.troops+' 人</small></button>'
       ).join('')+'</div>';
-    if(state.hunt?.active)return heading('部队正在讨寇','共享战区')+'<button class="btn" data-wild-open>查看行军与战果</button>'+reportList();
+    if(!b.large&&state.hunt?.active)return heading('部队正在讨寇','共享战区')+'<button class="btn" data-wild-open>查看行军与战果</button>'+reportList();
     return heading(route?'为粮队布阵':'布阵出征',regions[target.region]?.name||'青川城 · 单队出征')+
+      (field.coverage(chosen).percent?'<p class="field-note">驻军策应 · 本次出征攻击 +'+field.coverage(chosen).percent+'%</p>':'')+
       (target.crossingRoute?'<p class="hint">江东争渡 · '+crossingRoutes[target.crossingRoute].effect+'</p>':'')+
       (target.road?'<p class="hint">'+target.tip+' 基础去程 '+target.march/1000+' 秒。</p><p id="road-preview">'+dutyPreview(target)+'</p>'+(waterSites[chosen]?button('按战法配兵','water-lineup'):''):'')+
       (chosen===convoySite?convoyStation(g,b,media,routeId):'')+
@@ -423,7 +439,7 @@ export function initBattleView() {
   function reportList() {
     return '<div class="section"><h2 class="section-title">战报回放</h2>'+
       (state.reports.length?'<div class="battle-reports">'+state.reports.map((report,index)=>
-        '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.grid?'九宫 · ':'')+(report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
+        '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.slot>=0?'队伍 '+(report.slot+1)+' · ':'')+(report.grid?'九宫 · ':'')+(report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
         formations[report.formation].name+' · '+report.rounds.length+' 回合 · 归营 '+report.player+' 人</small></span><span>回放</span></button>'
       ).join('')+'</div>':'<p class="hint">第一次出征结束后可回看战斗。</p>')+'</div>';
   }
@@ -474,11 +490,11 @@ export function initBattleView() {
   function result(report) {
     const loot = report.convoy?'':lootText(report.loot);
     const joint=report.joint?'<section aria-label="双军合报"><h2 class="section-title">双军合报</h2>'+jointLines(report.joint).map(line=>'<p>'+line+'</p>').join('')+'</section>':'';
-    return joint+lossNote(report)+'<p class="battle-result"><strong>'+outcomes[report.outcome]+'</strong> · 损失 '+(report.count-report.player)+' 人'+(loot?' · '+loot:'')+(report.conquest?' · '+report.conquest:'')+(report.awards?' · '+report.awards.map(h=>h.name+' 战功 +'+h.xp).join('／'):report.xp?' · 战功 +'+report.xp:'')+'</p>'+(report.crossing?'<p class="hint">江东争渡 · '+crossingReport(report)+'</p>':'')+veteranReview(report,b)+scoutingReport(report,unitTypes)+convoyLedger(report)+(report.road?'<p class="hint">'+districts[targets[report.targetId].region].name+' · '+roadResult(report)+'</p>':'');
+    return joint+fieldNote(report)+lossNote(report)+'<p class="battle-result"><strong>'+outcomes[report.outcome]+'</strong> · 损失 '+(report.count-report.player)+' 人'+(loot?' · '+loot:'')+(report.conquest?' · '+report.conquest:'')+(report.awards?' · '+report.awards.map(h=>h.name+' 战功 +'+h.xp).join('／'):report.xp?' · 战功 +'+report.xp:'')+'</p>'+(report.crossing?'<p class="hint">江东争渡 · '+crossingReport(report)+'</p>':'')+veteranReview(report,b)+scoutingReport(report,unitTypes)+convoyLedger(report)+(report.road?'<p class="hint">'+districts[targets[report.targetId].region].name+' · '+roadResult(report)+'</p>':'');
   }
-  function missionPane(now) {
-    const report = state.mission;
+  function missionPane(now,report) {
     const p = b.progress(report,report.grid?g.clockNow():now);
+    if(report.aid&&p.phase==='march'&&report.frontArrival<=now)return heading('等待援军会师',targets[report.targetId].name)+'<p>主力已到达，援军预计 '+p.seconds+' 秒后赶到。</p>';
     if(report.grid){
       const gridTitle=p.phase==='march'?'九宫行军中':report.outcome?'九宫战斗 · '+outcomes[report.outcome]:'等待军令 · 第 '+(report.rounds.length+1)+' 回合';
       const info=p.phase==='march'?p.seconds+' 秒后抵达，届时可指挥作战':report.outcome?'我军余 '+report.player+' 人 · 归营后结算':
@@ -527,10 +543,54 @@ export function initBattleView() {
       }).join('')+(report===state.reports[0]&&report.outcome==='loss'&&!state.mission?'<button class="btn secondary" data-route="recover">查看重整办法</button>':'')+
       button(state.mission?'返回当前出征':'返回布阵','back');
   }
+  function focusBattle(){
+    if(!b.large||watching===undefined)return state.mission;
+    return field.attacks().find(m=>m.start===watching)||null;
+  }
+  function locate(id){
+    const site=targets[id];
+    if(site.region)selectRegion(site.region);else selectMap('town');
+    pickTarget(id);
+  }
+  function watch(start){
+    const m=field.attacks().find(x=>x.start===start);
+    if(!m)return;
+    locate(m.targetId);watching=m.start;
+  }
+  function another(id){
+    if(id)locate(id);
+    watching=null;replay=null;selectedArmy=null;comparison.clear();
+    const slot=field.freeSlot();
+    if(slot>=0)pickExpedition(slot);
+    else expeditionSlot=null;
+  }
+  function fieldControls(){
+    if(!b.large||selectedRoute())return '';
+    const id=currentTarget(),m=field.attacks().find(r=>r.targetId===id);
+    const now=g.clockNow(),canAid=field.canAid(m,now);
+    const roster=army(),count=b.total(roster),cost=g.marchFood(count,plannedTarget());
+    const reason=field.check(teamIds(),roster,formation);
+    const locked=reason||state.wallet.food<cost;
+    const post=field.ground(id),existing=field.stationed(id).length;
+    return (reason?'<p class="hint">'+reason+'</p>':'')+
+      button('保存本队阵型与配兵','save-loadout',{disabled:!!reason})+
+      (post?'<p class="field-note">可驻防 '+existing+'/2 队。抵达后，同战区新出征获攻击加成，每队 4%～10%，合计至多 20%。撤防后归还兵力。</p>'+
+        button((existing?'增驻':'驻防')+targets[id].name+' · 行粮 '+cost,'post',{disabled:!!locked||existing>=2}):'')+
+      (canAid?'<p class="field-note">会师后，主攻队命中威力加成 +'+field.aidRate(m,roster,formation)+'%。援军约 '+Math.ceil(targets[id].march*.65/1000)+' 秒抵达，随主队回营，提供掩护，不单独扣兵或发奖。</p>'+
+        '<button class="btn" data-battle="aid" data-choice="'+m.start+'" '+(locked?'disabled':'')+'>确认增援队伍 '+(m.slot+1)+' · 行粮 '+cost+'</button>':
+        m?'<p class="hint">此处已派兵，请改选目标或查看正在进行的战斗。</p>':'');
+  }
   function render(now) {
-    return replay ? replayPane() : state.mission ? missionPane(now) : setup(now);
+    if(replay)return replayPane();
+    const m=focusBattle();
+    if(m)return fieldNote(m)+missionPane(b.large?g.clockNow():now,m)+(b.large?reportList():'');
+    return setup(now);
   }
   function pickTarget(id) {
+    if(b.large){
+      watching=null;
+      if(field.busy(teamIds())&&field.freeSlot()>=0)pickExpedition(field.freeSlot());
+    }
     if (currentTarget()!==id||routeId){selectedArmy=null;comparison.clear();}
     routeId=null;
     selections[mapMode==='town'?'town':region]=id;
@@ -540,11 +600,13 @@ export function initBattleView() {
   function updateCount(input) {
     const unit=input.dataset.armyUnit;
     const raw=input.valueAsNumber;
-    const amount=Number.isFinite(raw)?Math.max(0,Math.min(state.units[unit],Math.floor(raw))):0;
+    const amount=Number.isFinite(raw)?Math.max(0,Math.min(stock()[unit],Math.floor(raw))):0;
     if(Number.isFinite(raw)&&raw!==amount)input.value=String(amount);
     selectedArmy={...army(),[unit]:amount};
     document.getElementById('muster-count').textContent=b.total(selectedArmy)+' 人'+supplyNote();
     document.getElementById('deploy-army').disabled = !canDeploy();
+    const ops=document.getElementById('field-actions');
+    if(ops)ops.innerHTML=fieldControls();
     const offer=document.getElementById('grid-offer');
     if(offer)offer.innerHTML=gridOffer();
     updateRisk();
@@ -561,7 +623,7 @@ export function initBattleView() {
     const opened=replay;
     if (opened) opened.playAt=null;
     if(source.dataset.battle==='red-lab'&&opened){globalThis.SanguoBattleDetail.openRedLab(opened.report,source);return;}
-    const active=opened?.report||state.mission;
+    const active=opened?.report||focusBattle();
     globalThis.SanguoBattleDetail.show(active,!opened,source,(round,finished)=>{
       if (opened&&replay===opened) {
         opened.round=round;
@@ -574,12 +636,19 @@ export function initBattleView() {
   }
   function audioState(now) {
     if (replay) return replay;
-    const report=state.mission;
+    const report=focusBattle();
     if(report?.grid)return null;
-    const progress=b.progress(report,now);
+    const progress=b.progress(report,b.large?g.clockNow():now);
     return progress&&progress.phase!=='march'?{report,round:progress.round}:null;
   }
   async function control(action,now,choice) {
+    if(action==='save-loadout')return g.saveLoadout(currentExpedition(),formation,army());
+    if(action==='post'||action==='aid'){
+      const result=await g.issueField(action,currentTarget(),currentExpedition(),formation,army(),Number(choice||0));
+      if(action==='aid'&&field.attacks().some(m=>m.start===Number(choice)&&m.aid))watch(Number(choice));
+      if(action==='post'&&field.busy(teamIds()))another();
+      return result||'请重新核对编队';
+    }
     if(action==='intercept-order'&&Object.hasOwn(interceptOrders,choice)){order=choice;return '';}
     if(action==='expedition-pick'){pickExpedition(Number(choice));return '';}
     if(action==='compare-open'){comparison.begin(comparisonKey(),draft());return '';}
@@ -589,7 +658,7 @@ export function initBattleView() {
       selectedArmy=next.army;formation=next.formation;expeditionSlot=next.expeditionSlot;order=next.order||'volley';return '';
     }
     if(action==='water-lineup'&&waterSites[currentTarget()]){
-      const next=waterLineup(plannedTarget(),state.units,formation,g.commandLimit(teamIds()));
+      const next=waterLineup(plannedTarget(),stock(),formation,g.commandLimit(teamIds()));
       selectedArmy=next.army;formation=next.formation;
       return '已按现有兵力编队，可继续调整。';
     }
@@ -602,19 +671,19 @@ export function initBattleView() {
     if(action==='grid-march'){
       if(!canDeploy()||selectedRoute()||!acceptsGrid(plannedTarget()))return '请核对出征条件';
       const msg=await g.marchGrid(currentTarget(),formation,army(),teamIds(),plannedTarget().veteran==='sanying'?order:null);
-      if(state.mission){selectedArmy=null;comparison.clear();}
+      if(state.mission?.targetId===currentTarget()){watching=state.mission.start;selectedArmy=null;comparison.clear();}
       return msg||'出征条件已变化，请重新配队';
     }
     if (action==='deploy') {
       if(!canDeploy())return '请核对出征队伍、兵量和敌情';
       const roster=army();
-      const args=[formation,b.total(roster),now,Math.random,roster,teamIds()];
+      const args=[formation,b.total(roster),b.large?g.clockNow():now,Math.random,roster,teamIds()];
       const message=selectedRoute()?await g.startConvoy(routeId,...args):await g.deploy(currentTarget(),...args,...(plannedTarget().veteran==='sanying'?[order]:[]));
-      if (state.mission){selectedArmy=null;comparison.clear();}
+      if(state.mission?.targetId===currentTarget()){watching=state.mission.start;selectedArmy=null;comparison.clear();}
       return message;
     }
     if(action==='suggest'){selectedArmy=optimizeArmy();return '已按当前敌情优化配兵';}
-    if(action==='fill'){selectedArmy=fillRoster(b,state.units,army(),armyLimit());return '已按可用兵力和统兵上限补满';}
+    if(action==='fill'){selectedArmy=fillRoster(b,stock(),army(),armyLimit());return '已按可用兵力和统兵上限补满';}
     if (action==='collect') return g.collectSupply(now);
     if (action==='back') replay=null;
     if (!replay) return '';
@@ -644,8 +713,9 @@ export function initBattleView() {
       }
       return 'replay:'+replay.report.start+':'+replay.round+':'+(replay.playAt!==null);
     }
-    const p = b.progress(state.mission,state.mission?.grid?g.clockNow():now);
-    return p ? p.phase+':'+(p.seconds??p.round) : 'setup';
+    const m=focusBattle(),p=b.progress(m,b.large||m?.grid?g.clockNow():now);
+    return p ? m.start+':'+p.phase+':'+(p.seconds??p.round) : (b.large?'setup'+desk.stamp(g.clockNow()):'setup');
   }
-  globalThis.SanguoBattleView = {mapRegion:()=>mapMode==='world'?region:null,buildMarkers,selectMap,selectRegion,updateMap,updateSupply,render,pickTarget,pickFormation,pickExpedition,expeditionSlot:currentExpedition,updateCount,startReplay,openDetail,openComparisonTrial,audioState,control,tick};
+  if(b.large&&state.loadouts[currentExpedition()])formation=state.loadouts[currentExpedition()].formation;
+  globalThis.SanguoBattleView = {desk:desk.desk,watch,focusBattle,another,mapRegion:()=>mapMode==='world'?region:null,buildMarkers,selectMap,selectRegion,updateMap,updateSupply,render,pickTarget,pickFormation,pickExpedition,expeditionSlot:currentExpedition,updateCount,startReplay,openDetail,openComparisonTrial,audioState,control,tick};
 }

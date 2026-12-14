@@ -48,7 +48,7 @@ export function frontierPlan(g,b,now){
     return supplyOr(spec.cost,{op:'work',id:'camp',label:'征长矛兵 · '+priced(spec.cost),detail:'先补兵再出征，当前在册 '+s.wallet.troops+' 人。'});
   }
   if(s.mission||s.hunt?.active){
-    plan.detail=s.mission?'部队已出征至'+(b.reportTarget(s.mission)?.name||'野外营地')+'，归营后即可再战。':'部队正在天下讨寇，归营后即可再战。';
+    plan.detail=s.armyVersion===2?'可在诸军调度查看战况，另选空闲三将继续出征。':s.mission?'部队已出征至'+(b.reportTarget(s.mission)?.name||'野外营地')+'，归营后即可再战。':'部队正在天下讨寇，归营后即可再战。';
     plan.action={op:s.mission?'mission':'hunt',label:'查看在外部队'};
   }else if(targetId===gateId&&s.levels.town<needs.town){
     const cost=g.buildings.town.costs[s.levels.town-1];
