@@ -1,3 +1,5 @@
+import {campaignGrid,resolveGrid} from './systems/grid-campaign';
+import {acceptsGrid} from './systems/grid-field';
 import {runWeekly,weeklyState} from './systems/east-weekly';
 import {crossingBrief,crossingRoutes,crossingTarget,crossingFreight} from './systems/jiangdong-crossing';
 import {selectPreparationTeam,plannedArmy,availableArmy,preparationStatus} from './systems/preparation';
@@ -96,7 +98,7 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
     try {
       if(storage.read()===stored)return false;
       const next=read();
-      if(state.mission && next.mission?.start===state.mission.start)next.mission=state.mission;
+      if(state.mission && !state.mission.grid && next.mission?.start===state.mission.start)next.mission=state.mission;
       Object.assign(state,next);
       prepareProduction(Date.now());
       return true;
@@ -600,7 +602,18 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
     const d=state.preparation;if(!d||d.id!==id||!preparationStatus(game,combat).ready)return '';
     return dispatch(d.target,d.formation,combat.total(d.army),now,random,d.army,d.team,null,null,id);
   }
-  function dispatch(targetId,formation,count,now,random,army,commanderId,route,order=null,preparedId=null){
+  function marchGrid(targetId,formation,army,ids,order,now=clockNow()){
+    if(!Object.hasOwn(combat.targets,targetId)||!acceptsGrid(combat.targets[targetId])||!army||
+      !validExpeditionTeam(ids)||!expeditionTeams().some(t=>t&&t.every((id,i)=>id===ids[i])))return '';
+    return dispatch(targetId,formation,combat.total(army),now,null,army,ids,null,order,null,true);
+  }
+  function issueGrid(command,now=clockNow()){
+    const m=state.mission;
+    if(!resolveGrid(m,command,now))return '';
+    persist();
+    return m.outcome?'战局已定，等待归营':'第 '+m.rounds.length+' 回合已记录';
+  }
+  function dispatch(targetId,formation,count,now,random,army,commanderId,route,order=null,preparedId=null,grid=false){
     if (state.mission || state.hunt?.active || !Object.hasOwn(combat.targets,targetId) || combat.targets[targetId].archived || campaignLock(targetId,now) || !Object.hasOwn(combat.formations,formation) ||
         !Number.isInteger(count) || count<combat.MIN_TROOPS || count>state.wallet.troops) return '';
     if (combat.total(army)!==count || combat.unitIds.some(id=>!Number.isInteger(army[id]) || army[id]<0 || army[id]>state.units[id])) return '';
@@ -615,7 +628,9 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
     if(count>commandLimit(ids))return '';
     const team=ids.map(commandProfile);
     const commander=team[0];
-    state.mission = combat.create(count,formation,targetId,now,random,Object.keys(state.campaign).length*.05,army,team,regionalPact(combat.targets[targetId].region),route||orderedTarget(site,order));
+    const bonus=Object.keys(state.campaign).length*.05,pact=regionalPact(site.region),target=route||orderedTarget(site,order);
+    state.mission=grid?campaignGrid(combat,targetId,target,formation,army,team,now,bonus,pact):
+      combat.create(count,formation,targetId,now,random,bonus,army,team,pact,target);
     if(site.news){
       const event=militaryNews('field',now);
       state.mission.news={id:event.id,slot:event.slot};
@@ -643,7 +658,11 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
   }
   function settleBattle(now = Date.now()) {
     const mission = state.mission;
-    if (!mission || now<mission.end) return '';
+    if(mission?.grid&&!mission.outcome&&now>=mission.battleEnd){
+      if(!resolveGrid(mission,null,now,true))return '';
+      persist();
+    }
+    if (!mission || now<mission.end || !mission.outcome) return '';
     const losses = mission.count-mission.player;
     if (mission.army) {
       for (const id of combat.unitIds) state.units[id] -= mission.army[id]-mission.playerUnits[id];
@@ -695,7 +714,7 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true) 
       ' · '+(mission.player?'归营 '+mission.player+' 人':'队伍已全军覆没')+conquest+
       (mission.commander?' · '+mission.commander.name+'战功 +'+mission.xp:'')+' · 战报已存档');
   }
-  const game = {orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
+  const game = {marchGrid,issueGrid,orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
   if(publish)globalThis.Sanguo=game;
   return game;
 }

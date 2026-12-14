@@ -161,3 +161,9 @@
 #road-intel .front-routes{margin-bottom:8px}
 #road-intel [data-road-district][aria-pressed=true]{background:#dfc394;color:#242d24;border-color:#f5dca9}
 #road-preview{border-left:2px solid #c5a46e;padding-left:8px;color:#efdab3}
+
+.grid-plan{margin-top:10px;border:1px solid #ccad6b91;border-radius:6px;padding:0 12px;background:linear-gradient(110deg,#60462754,#152e27)}
+.grid-plan summary{min-height:48px;line-height:48px;font-weight:bold;cursor:pointer;color:#ffe3a0}
+.grid-plan p{line-height:1.6}
+.grid-plan .btn{margin-bottom:12px}
+.grid-route{width:100%;accent-color:#d4aa62}

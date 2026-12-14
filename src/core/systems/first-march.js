@@ -6,6 +6,7 @@ export function firstMarch(game,battle,now){
   const seconds=end=>Math.max(0,Math.ceil((end-now)/1000));
   if(s.mission){
     const m=s.mission,p=battle.progress(m,now);
+    if(m.grid)return step(5,'九宫出征 · '+battle.targets[m.targetId].name,'在沙盘查看行军进度并指挥部队，归营后查看战报。','查看沙盘','resume');
     const phase={march:'行军中',fight:'正在自动交战',return:'正在回营',done:'正在结算'}[p.phase];
     return step(5,phase,'部队会自动战斗和回城。归营后，这里会出现战报。',seconds(m.end)?'距归营 '+seconds(m.end)+' 秒':'正在收取战报','wait',{waiting:true});
   }

@@ -8,6 +8,8 @@ export function openGame(state){
 }
 export function command(game,op,args,random,now=Date.now()){
   switch(op){
+    case 'marchGrid':return game.marchGrid(...args,now);
+    case 'issueGrid':return game.issueGrid(args[0],now);
     case 'resolveNews':return game.resolveNews(...args,now);
     case 'guideAct':return game.guideAct(args[0],now,random);
     case 'weeklyFight':return game.weeklyFight(...args,now);

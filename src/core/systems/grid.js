@@ -1,3 +1,4 @@
+import {fieldRound,fieldHit} from './grid-field'
 import {layouts,muster,bonusText} from './grid-army'
 import {charged,artInfo,teamBonds,bondAt,changeRage,nextTurn,afterArts} from './grid-skills'
 export const gridVersion='grid-2'
@@ -10,10 +11,13 @@ export const Formation = (() => {
   const valid=slots=>Array.isArray(slots)&&slots.length===7&&new Set(slots).size===7&&slots.every(p=>Number.isInteger(p)&&p>=0&&p<9)
   function create(drafts,slots=drafts.map(d=>d.slots??layouts[d.layout].slots)){
     if(drafts.length!==2||slots.length!==2||!slots.every(valid))throw Error('阵位无效')
-    const units=drafts.flatMap((d,side)=>muster(d).map((v,i)=>({
+    return assemble(drafts.map(muster),drafts.map(teamBonds),slots)
+  }
+  function assemble(sides,bonds,slots){
+    const units=sides.flatMap((d,side)=>d.map((v,i)=>({
       ...v,side,id:side*7+i,i,hp:v.max,slot:slots[side][i],kills:0,status:{},rage:v.level>=5?40:0,hitThisTurn:false
     })))
-    return {version:gridVersion,round:1,over:false,moved:false,rest:[null,null],bonds:drafts.map(teamBonds),units}
+    return {version:gridVersion,round:1,over:false,moved:false,rest:[null,null],bonds,units}
   }
   function move(s,from,to,side=0){
     const u=at(s,side,from)
@@ -89,15 +93,18 @@ export const Formation = (() => {
       !Number.isInteger(choice.aim)||choice.aim<0||choice.aim>8||!targets(s,own,choice.aim).length)return []
     const opponent=order(s,1),orders=[choice,opponent]
     const events=[]
+    const mods=s.field?fieldRound(s):null
     function record(title,fx=[],casts=[]){
-      events.push({title,round:s.round,fx,casts,snap:structuredClone(s)})
+      events.push({title,round:s.round,fx,casts,snap:structuredClone(s),...(mods&&title==='列阵'?{field:mods.label,event:mods.event,enemyFormation:mods.enemyFormation}:{})})
     }
     record('列阵')
     s.rest=orders.map(o=>s.units[o.id]?.i??null)
     function damage(strikes){
       return strikes.map(({a,t,n,reason,unmitigated})=>{
-        const v=s.units[t],loss=Math.min(v.hp,Math.max(1,Math.round(n)))
-        const saved=Math.min(v.hp,Math.max(1,Math.round(unmitigated)))-loss
+        const v=s.units[t],carry=v.fraction||0
+        const rounded=x=>Math.min(v.hp,Math.max(mods?0:1,Math.round(x+carry)))
+        const loss=rounded(n),saved=rounded(unmitigated)-loss
+        if(mods)v.fraction=carry+n-loss
         v.hp-=loss;s.units[a].kills+=loss
         if(loss&&!v.hitThisTurn){
           changeRage(v,10)
@@ -116,6 +123,10 @@ export const Formation = (() => {
         const other=1-u.side,zone=range(s,u,aim)
         const add=(a,t,n,note,reduction=1)=>{
           const tags=note?[note]:[]
+          if(mods){
+            n*=fieldHit(s,mods,a,t,tags)
+            if(a.side)reduction*=1-mods.guard
+          }
           const attack=bondAt(s,a),defense=bondAt(s,t)
           if(attack&&attack.stat!=='guard'){n*=1+attack.percent/100;tags.push(attack.name)}
           if(defense?.stat==='guard'){reduction*=1-defense.percent/100;tags.push(defense.name)}
@@ -158,7 +169,7 @@ export const Formation = (() => {
       }
       const fx=damage(strikes)
       afterArts(s,casts)
-      if(fx.length)record(title,fx,casts)
+      if(fx.length||mods&&casts.length)record(title,fx,casts)
     }
     wave('战法',orders)
     for(const [title,ids] of [['弓骑突袭',[4,5]],['枪工推进',[3,6]]]){
@@ -183,5 +194,5 @@ export const Formation = (() => {
     if(!s.over){s.round++;s.moved=false;nextTurn(s)}
     return s
   }
-  return {layouts,create,move,army,at,total,available,depth,lane,range,skill,targets,bestAim,order,autoOrder,play,next}
+  return {layouts,create,assemble,move,army,at,total,available,depth,lane,range,skill,targets,bestAim,order,autoOrder,play,next}
 })()

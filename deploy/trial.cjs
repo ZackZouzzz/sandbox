@@ -4,6 +4,10 @@ const path = require('path');
 const crypto = require('crypto');
 // X5's system Node predates these standard library methods.
 if(typeof globalThis==='undefined')global.globalThis=global;
+if(typeof global.structuredClone!=='function'){
+  const v8=require('v8');
+  global.structuredClone=value=>v8.deserialize(v8.serialize(value));
+}
 if(!Object.hasOwn)Object.hasOwn=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
 if(!Object.fromEntries)Object.fromEntries=entries=>Object.assign({},...Array.from(entries,([key,value])=>({[key]:value})));
 if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value:function(i){return this[i<0?this.length+i:i];}});
@@ -13,7 +17,7 @@ const engine = require('./engine/game.cjs');
 const directory = process.env.SANGUO_TRIAL_DIR || path.join(__dirname,'trial-accounts');
 const corridor=require('./corridor.cjs');
 const identity=require('./identity.cjs');
-const sizes={choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
+const sizes={marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
 const starts=new Map();
 const random=()=>crypto.randomBytes(4).readUInt32BE(0)/4294967296;
 function reply(res,status,data,headers){
@@ -24,6 +28,15 @@ function valid(op,a){
   if(!Object.prototype.hasOwnProperty.call(sizes,op)||!Array.isArray(a)||(a.length!==sizes[op]&&!(op==='deploy'&&a.length===6&&a[0]==='sanying'&&['volley','fire','wall'].includes(a[5]))))return false;
   const idx=x=>Number.isInteger(x)&&x>=0&&x<20;
   const str=x=>typeof x==='string'&&/^[a-z][a-z0-9-]{0,39}$/.test(x);
+  if(op==='marchGrid')return str(a[0])&&str(a[1])&&validArmy(a[2])&&Array.isArray(a[3])&&a[3].length===3&&a[3].every(idx)&&
+    (a[4]===null||['wall','fire','volley'].includes(a[4]));
+  if(op==='issueGrid'){
+    const cmd=a[0];
+    if(!cmd||!Number.isSafeInteger(cmd.start)||!Number.isInteger(cmd.round)||cmd.round<1||cmd.round>8)return false;
+    if(cmd.finish===true)return true;
+    return Array.isArray(cmd.slots)&&cmd.slots.length===7&&cmd.slots.every(Number.isInteger)&&
+      (cmd.id===null||idx(cmd.id))&&Number.isInteger(cmd.aim)&&typeof cmd.ultimate==='boolean';
+  }
   if(op==='deploy'||op==='startConvoy')return str(a[0])&&str(a[1])&&Number.isInteger(a[2])&&a[3]&&
     Object.keys(a[3]).length===4&&['spear','horse','engineer','bow'].every(k=>Number.isInteger(a[3][k])&&a[3][k]>=0)&&Array.isArray(a[4])&&a[4].every(idx);
   if(op==='weeklyFight')return Number.isSafeInteger(a[0])&&['weekly-fire','weekly-cables','weekly-landing'].includes(a[1])&&['wedge','square','crane'].includes(a[2])&&validArmy(a[3])&&Array.isArray(a[4])&&a[4].length<=3&&a[4].every(idx);
@@ -92,9 +105,10 @@ function handle(req,res,body){
   if(body.op==='shudao')return reply(res,200,engine.corridorSnapshot(corridor.slots(folder),owner,Date.now()));
   const migrating=record.state.economyVersion!==1;
   const game=engine.openGame(record.state);
+  const awaitingGrid=game.state.mission&&game.state.mission.grid&&!game.state.mission.outcome;
   const earned=game.reconcile(), settled=game.settleBattle();
   record.state=game.state;
-  if(earned||settled||migrating){record.revision++;store(file,record);}
+  if(earned||settled||migrating||(awaitingGrid&&game.state.mission&&game.state.mission.outcome)){record.revision++;store(file,record);}
   const isView=body.op==='wildView',wildOp=['wildInvite','wildJoin','wildLocate','wildCancel','wildScout','wildTrade','wildDispatch'].includes(body.op);
   if(isView&&(!Array.isArray(body.args)||body.args.length!==2||!validArmy(body.args[0])||!(body.args[1]===null||/^m[0-9]{1,15}$/.test(body.args[1]))))return reply(res,400,{error:'编队预览无效'});
   const now=Date.now();

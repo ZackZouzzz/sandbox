@@ -20,6 +20,7 @@ import {chooseCloud,onPages} from '../save/cloud';
 import {withSaveLock,onOtherTabSave} from '../save/local-game';
 import {skillList,recruitmentView,recruitAction,selectCatalog,updateClock,resetRecruitmentView} from './recruitment';
 import './recruitment.css';
+import {initGridPractice} from './grid-practice';
 export function initInterface() {
   const g = globalThis.Sanguo;
   const battle = globalThis.SanguoBattleView;
@@ -280,7 +281,7 @@ export function initInterface() {
   }
   function guideStep(now) {
     const next=g.guideStep(now);
-    if(next)return {...next,kind:'intro',label:'首战指引　'+next.number+' / 5',route:next.code==='report'?'report':'guide-'+next.code,hide:'skip'};
+    if(next)return {...next,kind:'intro',label:'首战指引　'+next.number+' / 5',route:['report','resume'].includes(next.code)?next.code:'guide-'+next.code,hide:'skip'};
     const latest=state.reports[0];
     if (!state.mission && latest?.outcome==='loss' && state.recoveryHiddenFor!==(latest.start ?? latest.end ?? 0)) {
       const [route,action,description]=recoveryStep(now);
@@ -347,9 +348,22 @@ export function initInterface() {
     pane.setAttribute('aria-labelledby','tab-'+next);
     update(Date.now());
   }
+  const campaignView=initGridPractice(true);
+  function enterGrid(report){
+    const {start,targetId}=report;
+    const current=()=>[state.mission,...state.reports].find(m=>m?.grid&&m.start===start&&m.targetId===targetId);
+    const send=cmd=>transact(async()=>{
+      const m=current();
+      if(m&&!m.outcome&&m.rounds.length+1===cmd.round)await g.issueGrid(cmd);
+      update(Date.now());
+      return current();
+    });
+    campaignView(report,send,current);
+  }
   async function openReport(index,now) {
     if (!state.reports[index]) return;
     if(!state.guideDone)await g.finishGuide();
+    if(state.reports[index]?.grid)return enterGrid(state.reports[index]);
     battle.startReplay(index,now);
     switchTab('battle');
   }
@@ -602,6 +616,16 @@ export function initInterface() {
         selected='camp';
         return switchTab('build',true);
       }
+      if(el.dataset.battle==='grid-open'||el.dataset.battle==='grid-finish'){
+        const m=state.mission;
+        if(!m?.grid||g.clockNow()<m.arrive)return;
+        if(el.dataset.battle==='grid-open')return enterGrid(m);
+        if(!m.outcome){
+          const msg=await g.issueGrid({start:m.start,round:m.rounds.length+1,finish:true});
+          update(Date.now());if(msg)showMessage(msg);
+        }
+        return;
+      }
       const before=state.mission;
       const message = await battle.control(el.dataset.battle,now,el.dataset.choice);
       const nextTarget=state.mission?.targetId;
@@ -638,7 +662,7 @@ export function initInterface() {
   }
   buildMarkers();
   battle.buildMarkers();
-  if(!g.cloud)void transact(()=>{const changed=g.reconcile();if(g.settleBattle()||changed)update(Date.now());});
+  if(!g.cloud)void transact(()=>{const changed=g.reconcile();if(g.settleBattle(state.mission?.grid?g.clockNow():Date.now())||changed)update(Date.now());});
   const missionTarget = globalThis.SanguoBattle.targets[state.mission?.targetId];
   if (missionTarget?.region || missionTarget?.archived) {
     battle.selectRegion(missionTarget.region);
@@ -650,7 +674,10 @@ export function initInterface() {
   setInterval(() => {
     const now = Date.now();
     const serverNow=g.clockNow();
-    const due=state.mission&&state.mission.end<=now;
+    const mission=state.mission;
+    const due=mission&&(mission.grid
+      ?(mission.outcome?mission.end:mission.battleEnd)<=serverNow
+      :mission.end<=(g.cloud?serverNow:now));
     const creditDue=serverNow-state.recruit.cursor>=3600000;
     const day=Math.floor((serverNow+8*3600000)/86400000);
     const scheduled=due||creditDue||day>state.recruit.daily.day;
@@ -665,7 +692,7 @@ export function initInterface() {
         }).catch(()=>showMessage('云端同步暂缓')).finally(()=>{syncPending=false;nextCloudSync=Date.now()+(state.mission?1000:10000);});
       }
     }else if(scheduled)void transact(()=>{
-      const changed=g.reconcile(), finished=state.mission, result=g.settleBattle(now);
+      const changed=g.reconcile(), finished=state.mission, result=g.settleBattle(finished?.grid?serverNow:now);
       if(changed||result)update(now);
       if(result){showMessage(result);if(finished.outcome==='win')audio.effect('victory');}
     });

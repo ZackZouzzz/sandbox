@@ -110,7 +110,7 @@ h2{font:700 25px var(--song);color:var(--gold);margin:0}
 
 #gridScene,main.grid-play>#field,main.grid-play>.bottom{display:none}
 main.grid-play #gridScene{display:flex;flex-direction:column;flex:1;min-height:0}
-.g-field{flex:1;position:relative;min-height:0;border-block:1px solid var(--gold);isolation:isolate;display:flex;flex-direction:column;background:linear-gradient(#132c2a49 0%,#321f0633 38%,#1d130470),url('./assets/effects/forest-field.webp') center/cover}
+.g-field{flex:1;position:relative;min-height:0;border-block:1px solid var(--gold);isolation:isolate;display:flex;flex-direction:column;background:linear-gradient(#132c2a49 0%,#321f0633 38%,#1d130470),var(--grid-scene,url('./assets/effects/forest-field.webp')) center/cover}
 .g-field .sky{position:relative;padding-bottom:14px}
 .g-theatre{display:flex;flex:1;position:relative;min-height:0;margin:0 4%;justify-content:space-between}
 .g-half{width:46%;position:relative}
@@ -347,3 +347,12 @@ header button,.dialoghead button{padding:0 10px;min-width:44px}
   .team b{font-size:13px}
 }
 .burst img.panorama{width:72%;height:165%;inset:-15% auto auto -18%;object-position:right 25%;transform:scaleX(-1);mask-image:linear-gradient(to right,transparent 19%,#000 48%)}
+
+.field-info{font-size:14px;text-align:center;line-height:1.15}
+header button#edit[hidden]{display:none}
+@media(max-width:700px){
+ .field-info{font-size:12px}
+ .team b{max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .stats{min-width:0}
+ .team em{flex:none}
+}

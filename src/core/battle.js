@@ -285,6 +285,7 @@ export function initBattle() {
     if (!mission) return null;
     const clamp = value => Math.min(1, Math.max(0, value));
     if (now < mission.arrive) return {phase:'march', fraction:clamp((now-mission.start)/(mission.arrive-mission.start)), seconds:Math.ceil((mission.arrive-now)/1000), round:0};
+    if(mission.grid&&!mission.outcome)return {phase:'fight',fraction:1,round:mission.rounds.length,seconds:Math.max(0,Math.ceil((mission.battleEnd-now)/1000))};
     if (now < mission.battleEnd) return {phase:'fight', fraction:1, round:Math.floor((now-mission.arrive)/ROUND_MS)};
     if (now < mission.end) return {phase:'return', fraction:1-clamp((now-mission.battleEnd)/RETURN_MS), seconds:Math.ceil((mission.end-now)/1000), round:mission.rounds.length};
     return {phase:'done', fraction:0, round:mission.rounds.length};

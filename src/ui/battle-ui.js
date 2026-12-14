@@ -1,3 +1,5 @@
+import {acceptsGrid,fieldRound} from '../core/systems/grid-field';
+import {campaignGrid} from '../core/systems/grid-campaign';
 import {expeditionLabel} from './expedition-teams';
 import {fillRoster,optimizeRoster} from '../core/systems/army-draft';
 import {terrainFor,terrainRules,signed,formationEdge,activeEffects,openingHighlights} from '../core/systems/battle-strategy';
@@ -148,7 +150,7 @@ export function initBattleView() {
       armyPin.style.backgroundImage=mission.convoy?'url('+media.effects.convoyCart+')':'';
     }
     armyPin.classList.toggle('convoy-cart',Boolean(mission.convoy));
-    const p = b.progress(mission,now);
+    const p = b.progress(mission,mission.grid?g.clockNow():now);
     const area=regions[target.region],bounds=region?area?.bounds:theatreBounds;
     const [originX,originY]=area?project(target.newsOrigin||area.origin,bounds):g.buildings.town.pos;
     const [x,y]=area?project(target.geo,bounds):target.pos;
@@ -351,6 +353,20 @@ export function initBattleView() {
       }).join('')+'</div><p class="hint formation-numbers">'+formationNumbers(formation,enemy,terrain)+'</p>'+
       '<p class="march-risk" id="march-risk" data-rating="'+estimate.level+'">'+estimate.text+'</p></section>';
   }
+  function gridOffer(){
+    const site=plannedTarget();
+    if(selectedRoute()||!acceptsGrid(site))return '';
+    if(!canDeploy())return '<p class="hint">九宫出征需要一支三人出征队和至少 6 名士兵，须满足目标出征条件。</p>';
+    const party=teamIds().map(g.commandProfile);
+    const m=campaignGrid(b,currentTarget(),orderedTarget(site,order),formation,army(),party,0,Object.keys(state.campaign).length*.05,g.regionalPact(site.region));
+    const initial=m.grid.opening,mod=fieldRound(initial);
+    const guards=initial.units.slice(0,3).map(v=>'<span>'+v.name+' Lv.'+v.level+' · '+unitTypes[v.type].short+v.hp+(v.boost?' · 成长 +'+Math.round(v.boost*100)+'%':'')+'</span>').join('<br>');
+    const ground=unitIds.filter(k=>m.army[k]&&mod.multipliers[0][k].tags.length).map(k=>unitTypes[k].name+' '+mod.multipliers[0][k].tags.join('、')).join('；');
+    return '<details class="grid-plan"><summary>九宫出征 · 亲自指挥</summary><p><strong>'+site.name+' · '+m.count+' 人</strong><br>'+guards+
+      '</p><p class="hint">'+mod.label+(mod.event?' · '+mod.event.crew:'')+(site.scouting?'<br>'+site.scouting:'')+(ground?'<br>'+ground:'')+
+      '</p><p class="hint">亲卫从现兵中分出，余兵独立成队。抵达后可换位、逐轮下令或托管，5 分钟后自动打完。实际扣兵，归营结算。上方风险与同敌推演按原自动战斗估算。</p>'+
+      button('确认九宫出征','grid-march',{main:true})+'</details>';
+  }
   function muster() {
     const roster = army();
     if(selectedRoute()&&state.wallet.troops<freight.min)return '<p class="hint">至少要有 8 名护卫。</p>'+button('前往军营','camp');
@@ -361,7 +377,7 @@ export function initBattleView() {
     ).join('')+'</div><div class="muster-shortcuts">'+button('一键最优配兵','suggest')+button('一键补满兵力','fill')+
     '</div><p class="hint">最优配兵按当前阵型和武将试算开局，补满则优先沿用现有配兵。</p></section>'+
     '<section class="muster-card"><h2 class="section-title">出征队伍 <small>可领 '+g.commandLimit(teamIds())+' 人</small></h2>'+teamControls()+bondPanel(teamIds().map(g.commandProfile),roster)+
-      '<details class="commander-details"><summary>查看武将技能与阵营</summary><p class="hint" id="commander-hint">'+commanderHint()+'</p></details><button id="deploy-army" class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>'+(selectedRoute()?'押粮 40 · 确认发车':comparison.key===comparisonKey()?'以方案 '+(comparison.slot?'B':'A')+' 出征':'派队出征')+'</button></section>';
+      '<details class="commander-details"><summary>查看武将技能与阵营</summary><p class="hint" id="commander-hint">'+commanderHint()+'</p></details><button id="deploy-army" class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>'+(selectedRoute()?'押粮 40 · 确认发车':comparison.key===comparisonKey()?'以方案 '+(comparison.slot?'B':'A')+' 出征':'派队出征')+'</button><div id="grid-offer">'+gridOffer()+'</div></section>';
   }
   function setup(now) {
     if (mapMode==='world' && !region) return overview(now);
@@ -400,7 +416,7 @@ export function initBattleView() {
   function reportList() {
     return '<div class="section"><h2 class="section-title">战报回放</h2>'+
       (state.reports.length?'<div class="battle-reports">'+state.reports.map((report,index)=>
-        '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
+        '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.grid?'九宫 · ':report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
         formations[report.formation].name+' · '+report.rounds.length+' 回合 · 归营 '+report.player+' 人</small></span><span>回放</span></button>'
       ).join('')+'</div>':'<p class="hint">第一次出征结束后可回看战斗。</p>')+'</div>';
   }
@@ -455,7 +471,17 @@ export function initBattleView() {
   }
   function missionPane(now) {
     const report = state.mission;
-    const p = b.progress(report,now);
+    const p = b.progress(report,report.grid?g.clockNow():now);
+    if(report.grid){
+      const gridTitle=p.phase==='march'?'九宫行军中':report.outcome?'九宫战斗 · '+outcomes[report.outcome]:'等待军令 · 第 '+(report.rounds.length+1)+' 回合';
+      const info=p.phase==='march'?p.seconds+' 秒后抵达，届时可指挥作战':report.outcome?'我军余 '+report.player+' 人 · 归营后结算':
+        '我军 '+report.player+' 人 · 敌军 '+report.enemy+' 人 · 余 '+p.seconds+' 秒后托管';
+      return heading(gridTitle,targets[report.targetId].name+' · '+formations[report.formation].name)+
+        '<p>'+report.team.map(v=>v.name+' Lv.'+v.level).join('　')+'</p><p class="mission-time">'+info+'</p>'+
+        (p.phase==='march'?'<progress class="grid-route" max="1" value="'+p.fraction+'"></progress>':
+        button(report.outcome?'九宫战报':report.rounds.length?'继续指挥':'进入九宫战场','grid-open',{main:true})+
+        (report.outcome?'':button('托管剩余回合','grid-finish')));
+    }
     const title = {march:'行军中',fight:'自动交战',return:'正在归营',done:'出征结束'}[p.phase];
     const target = b.reportTarget(report);
     const timing = p.phase==='march'?'预计 '+p.seconds+' 秒后抵达。':
@@ -512,6 +538,8 @@ export function initBattleView() {
     selectedArmy={...army(),[unit]:amount};
     document.getElementById('muster-count').textContent=b.total(selectedArmy)+' 人';
     document.getElementById('deploy-army').disabled = !canDeploy();
+    const offer=document.getElementById('grid-offer');
+    if(offer)offer.innerHTML=gridOffer();
     updateRisk();
     const bonds=document.getElementById('lineup-bonds');
     if(bonds)bonds.outerHTML=bondPanel(teamIds().map(g.commandProfile),selectedArmy);
@@ -540,6 +568,7 @@ export function initBattleView() {
   function audioState(now) {
     if (replay) return replay;
     const report=state.mission;
+    if(report?.grid)return null;
     const progress=b.progress(report,now);
     return progress&&progress.phase!=='march'?{report,round:progress.round}:null;
   }
@@ -563,6 +592,12 @@ export function initBattleView() {
     if(action==='bridge')return g.chooseBridge(choice);
     if (action==='pact') return g.chooseRegionPact(region,choice);
     if (action==='expedition') return g.claimExpedition(choice);
+    if(action==='grid-march'){
+      if(!canDeploy()||selectedRoute()||!acceptsGrid(plannedTarget()))return '请核对出征条件';
+      const msg=await g.marchGrid(currentTarget(),formation,army(),teamIds(),plannedTarget().veteran==='sanying'?order:null);
+      if(state.mission){selectedArmy=null;comparison.clear();}
+      return msg||'出征条件已变化，请重新配队';
+    }
     if (action==='deploy') {
       if(!canDeploy())return '请核对出征队伍、兵量和敌情';
       const roster=army();
@@ -602,7 +637,7 @@ export function initBattleView() {
       }
       return 'replay:'+replay.report.start+':'+replay.round+':'+(replay.playAt!==null);
     }
-    const p = b.progress(state.mission,now);
+    const p = b.progress(state.mission,state.mission?.grid?g.clockNow():now);
     return p ? p.phase+':'+(p.seconds??p.round) : 'setup';
   }
   globalThis.SanguoBattleView = {mapRegion:()=>mapMode==='world'?region:null,buildMarkers,selectMap,selectRegion,updateMap,updateSupply,render,pickTarget,pickFormation,pickExpedition,expeditionSlot:currentExpedition,updateCount,startReplay,openDetail,openComparisonTrial,audioState,control,tick};

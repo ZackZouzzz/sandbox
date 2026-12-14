@@ -89,11 +89,10 @@ function editor(panel,teams,drafts,apply,inProgress){
   render();panel.showModal();panel.scrollTop=0
 }
 
-export function initGridPractice(){
+export function initGridPractice(campaign=false){
   const modal=document.createElement('dialog')
-  modal.setAttribute('aria-label','九宫演武')
+  modal.setAttribute('aria-label',campaign?'九宫出征':'九宫演武')
   modal.style.cssText='width:100vw;height:100dvh;max-width:none!important;max-height:none!important;inset:0;border-radius:0;border:none;padding:0;margin:0;background:#0a1917;color:#fff2cf;overscroll-behavior:contain'
-  document.body.append(modal)
   const shadow=document.createElement('div').attachShadow({mode:'open'})
   modal.append(shadow.host)
   shadow.innerHTML='<style>'+css+'</style><main class="grid-play"><header><button id="leave">‹ 返回</button><h2>九宫演武</h2><button id="edit">双方编队</button><button id="speed" aria-label="播放速度">1×</button><button id="help">玩法</button></header><section id="gridScene"></section></main>'+
@@ -104,12 +103,12 @@ export function initGridPractice(){
     const teams=globalThis.Sanguo.expeditionTeams().map(ids=>ids?.map(id=>({key:globalThis.Sanguo.heroes[id].asset,level:globalThis.Sanguo.heroRecord(id).level})))
     editor($('editor'),teams,board.drafts(),reset,!board.initial())
   }
-  function reset(next){
+  function reset(next,session){
     drafts=next
     const root=document.createElement('section')
     root.id='gridScene'
     $('gridScene').replaceWith(root)
-    board=gridBoard(root,drafts,previous,r=>{previous=r},edit)
+    board=gridBoard(root,drafts,previous,r=>{previous=r},edit,session)
     board.render()
   }
   const running=()=>modal.open&&!document.hidden&&!$('editor').open&&board.active()
@@ -127,6 +126,7 @@ export function initGridPractice(){
   }
   function open(sides){
     if(modal.open)return
+    document.body.append(modal)
     if(sides)reset([gridDraft(0,sides.ally),gridDraft(1,sides.enemy)])
     else if(!board)reset(drafts)
     modal.showModal()
@@ -136,10 +136,31 @@ export function initGridPractice(){
   $('edit').onclick=edit
   $('help').onclick=()=>board.show('help')
   $('speed').onclick=()=>{speed=speed%3+1;$('speed').textContent=speed+'×'}
-  modal.onclose=()=>{cancelAnimationFrame(raf);raf=null}
+  let refresh
+  modal.onclose=()=>{
+    if(modal.open)return
+    cancelAnimationFrame(raf);clearInterval(refresh);raf=null
+    modal.remove()
+  }
   shadow.addEventListener('click',resume)
   shadow.addEventListener('close',resume,true)
   document.addEventListener('visibilitychange',resume)
+  if(campaign){
+    $('edit').textContent='军情'
+    $('edit').onclick=()=>board.show('intel')
+    return (report,send,current)=>{
+      if(modal.open)return
+      const session={report,send,current,close:()=>modal.close(),resume,alive:()=>modal.open&&board===instance}
+      shadow.querySelector('header h2').textContent=report.outcome?'九宫战报':'九宫出征'
+      document.body.append(modal)
+      reset(null,session)
+      const instance=board
+      modal.showModal()
+      if(report.outcome)board.show('result')
+      if(!report.awards)refresh=setInterval(()=>instance.syncResult(),800)
+      resume()
+    }
+  }
   document.addEventListener('click',e=>{if(e.target.closest('[data-open-grid]'))open()})
   if(new URLSearchParams(location.search).get('practice')==='grid')queueMicrotask(()=>open())
   return open
