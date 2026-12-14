@@ -6,8 +6,15 @@ export const gridVersion='grid-2'
 export const Formation = (() => {
   // Index by depth * 3 + lane. Each side's front row faces the opponent.
   const depth=p=>Math.floor(p/3),lane=p=>p%3
-  const army=(s,side)=>s.units.filter(u=>u.side===side&&u.hp>0)
-  const at=(s,side,p)=>army(s,side).find(u=>u.slot===p)
+  // Stable seats: main 0..6, enemy 7..13, relief 14..20. Each has its own board.
+  const army=(s,side,force)=>s.units.filter(u=>u.side===side&&u.hp>0&&(force==null||(u.force||0)===force))
+  const at=(s,side,p,force=0)=>army(s,side,force).find(u=>u.slot===p)
+  const strength=(s,force)=>army(s,0,force).reduce((n,u)=>n+u.hp,0)
+  function front(s){
+    if(!s.joinedRound||!strength(s,2))return 0
+    return !strength(s,0)||(s.round-s.joinedRound)%2===0?2:0
+  }
+  const freeMove=(s,force)=>s.round===(force?s.joinedRound:1)
   const total=(s,side)=>army(s,side).reduce((n,u)=>n+u.hp,0)
   const valid=slots=>Array.isArray(slots)&&slots.length===7&&new Set(slots).size===7&&slots.every(p=>Number.isInteger(p)&&p>=0&&p<9)
   function create(drafts,slots=drafts.map(d=>d.slots??layouts[d.layout].slots)){
@@ -20,22 +27,22 @@ export const Formation = (() => {
     })))
     return {version:gridVersion,round:1,over:false,moved:false,rest:[null,null],bonds,units}
   }
-  function move(s,from,to,side=0){
-    const u=at(s,side,from)
-    if(!u||s.over||from===to||!Number.isInteger(to)||to<0||to>8||s.round>1&&(side||s.moved))return false
-    const v=s.units.find(t=>t.side===side&&t.slot===to)
+  function move(s,from,to,side=0,force=0){
+    const u=at(s,side,from,force),flag=force?'aidMoved':'moved'
+    if(!u||s.over||from===to||!Number.isInteger(to)||to<0||to>8||!freeMove(s,force)&&(side||s[flag]))return false
+    const v=s.units.find(t=>t.side===side&&(t.force||0)===force&&t.slot===to)
     if(v)v.slot=from
     u.slot=to
-    if(s.round>1)s.moved=true
+    if(!freeMove(s,force))s[flag]=true
     return true
   }
-  function available(s,side){
-    const live=army(s,side).filter(u=>u.i<3)
-    const ready=live.filter(u=>u.i!==s.rest[side])
+  function available(s,side,force=0){
+    const live=army(s,side,force).filter(u=>u.i<3)
+    const ready=live.filter(u=>u.i!==s.rest[force||side])
     return ready.length?ready:live
   }
   function range(s,u,aim){
-    const group=army(s,1-u.side)
+    const group=army(s,1-u.side,u.side?front(s):0)
     if(!group.length)return []
     if(u.shape===0)return [0,3,6].map(p=>p+lane(u.slot))
     if(u.shape===1){
@@ -50,10 +57,10 @@ export const Formation = (() => {
     return [group.sort((a,b)=>weight(a)-weight(b))[0].slot]
   }
   const skill=u=>u.i<3?u.skill:['架矛突刺','轻骑绕后','瞄准残兵','破垒'][u.i-3]
-  const targets=(s,u,aim)=>range(s,u,aim).map(p=>at(s,1-u.side,p)).filter(Boolean)
+  const targets=(s,u,aim)=>range(s,u,aim).map(p=>at(s,1-u.side,p,u.side?front(s):0)).filter(Boolean)
   const bestAim=(s,u)=>[0,1,3,4].sort((a,b)=>targets(s,u,b).length-targets(s,u,a).length)[0]
-  function order(s,side){
-    const ready=available(s,side)
+  function order(s,side,force=0){
+    const ready=available(s,side,force)
     const plan=side&&riverPlans[s.field?.site.weekly]
     if(plan)return riverOrder(plan,ready,(u,aim)=>targets(s,u,aim))
     const options=ready.map(u=>{
@@ -67,15 +74,15 @@ export const Formation = (() => {
     }
     return options.sort((a,b)=>score(b)-score(a))[0]||{id:null,aim:0}
   }
-  function autoOrder(s,canMove){
-    const plan=order(s,0)
+  function autoOrder(s,canMove,force=0){
+    const plan=order(s,0,force)
     if(plan.id!==null||!canMove)return plan
-    const v=available(s,0)[0]
+    const v=available(s,0,force)[0]
     if(!v)return plan
     const count=k=>army(s,1).filter(t=>lane(t.slot)===k).length
     const best=[0,1,2].sort((a,b)=>count(b)-count(a))[0]
-    move(s,v.slot,depth(v.slot)*3+best)
-    return order(s,0)
+    move(s,v.slot,depth(v.slot)*3+best,0,force)
+    return order(s,0,force)
   }
   function power(u){
     const rate=u.i<3?[.32,.28,.24][u.shape]:[.22,.32,.29,.20][u.i-3]
@@ -90,15 +97,21 @@ export const Formation = (() => {
   function play(original,choice){
     const s=structuredClone(original)
     if(s.over||!choice||!(choice.id===null||Number.isInteger(choice.id)))return []
-    const own=s.units[choice.id]
-    if(choice.ultimate!==undefined&&(typeof choice.ultimate!=='boolean'||(choice.ultimate&&!charged(own))))return []
-    if(choice.id===null?order(s,0).id!==null:!available(s,0).includes(own)||
-      !Number.isInteger(choice.aim)||choice.aim<0||choice.aim>8||!targets(s,own,choice.aim).length)return []
-    const opponent=order(s,1),orders=[choice,opponent]
+    function legal(o,force){
+      if(!o||o.ultimate!==undefined&&typeof o.ultimate!=='boolean')return false
+      if(o.id===null)return !o.ultimate&&order(s,0,force).id===null
+      const u=s.units[o.id]
+      return Number.isInteger(o.id)&&available(s,0,force).includes(u)&&(!o.ultimate||charged(u))&&
+        Number.isInteger(o.aim)&&o.aim>=0&&o.aim<=8&&targets(s,u,o.aim).length>0
+    }
+    if(!legal(choice,0)||(s.joinedRound?!legal(choice.aid,2):choice.aid!==undefined))return []
+    const orders=[choice,order(s,1)]
+    if(s.joinedRound)orders.push(choice.aid)
     const events=[]
     const mods=s.field?fieldRound(s):null
+    const relief=s.joinedRound?fieldRound(s,2):null
     function record(title,fx=[],casts=[]){
-      events.push({title,round:s.round,fx,casts,snap:structuredClone(s),...(mods&&title==='列阵'?{field:mods.label,event:mods.event,enemyFormation:mods.enemyFormation}:{})})
+      events.push({title,round:s.round,fx,casts,snap:structuredClone(s),...(mods&&title==='列阵'?{field:mods.label,...(relief?{aidField:relief.label,aidEvent:relief.event}:{}),event:mods.event,enemyFormation:mods.enemyFormation}:{})})
     }
     record('列阵')
     s.rest=orders.map(o=>s.units[o.id]?.i??null)
@@ -127,8 +140,9 @@ export const Formation = (() => {
         const add=(a,t,n,note,reduction=1)=>{
           const tags=note?[note]:[]
           if(mods){
-            n*=fieldHit(s,mods,a,t,tags)
-            if(a.side)reduction*=1-mods.guard
+            const factors=(a.force||t.force)?relief:mods
+            n*=fieldHit(s,factors,a,t,tags)
+            if(a.side)reduction*=1-factors.guard
           }
           const relic=a.relic,armor=t.relic
           if(relic&&(relic.stat==='attack'||relic.stat==='opening'&&s.round===1||
@@ -149,7 +163,7 @@ export const Formation = (() => {
         if(!victims.length)continue
         const art=ultimate?artInfo(u):null
         const rageChange=changeRage(u,ultimate?-100:20)
-        casts.push({id,zone,ultimate,name:ultimate?u.ultimate:skill(u),kind:art?.kind,rageChange,effects:[]})
+        casts.push({id,zone,...(s.joinedRound&&u.side?{targetForce:front(s)}:{}),ultimate,name:ultimate?u.ultimate:skill(u),kind:art?.kind,rageChange,effects:[]})
         for(let t of victims){
           const mult=bonus(u,t,victims.length)
           let n=power(u)*mult,note=''
@@ -162,15 +176,15 @@ export const Formation = (() => {
           }
           let reduction=1
           if(u.i===4){
-            const spear=army(s,other).find(v=>v.i===3&&lane(v.slot)===lane(t.slot)&&v.slot<=t.slot)
+            const spear=army(s,other,t.force||0).find(v=>v.i===3&&lane(v.slot)===lane(t.slot)&&v.slot<=t.slot)
             if(spear){
               t=spear;reduction*=.48;mark('截骑')
               add(spear,u,power(spear)*.8,'架矛反击')
             }
           }
-          const front=at(s,other,t.slot-3)
+          const front=at(s,other,t.slot-3,t.force)
           if(u.i===6&&t.i===6){n*=1.65;mark('破垒')}
-          if(u.shape===0&&depth(t.slot)>0&&at(s,other,lane(t.slot))?.i===3){reduction*=.5;mark('矛墙')}
+          if(u.shape===0&&depth(t.slot)>0&&at(s,other,lane(t.slot),t.force)?.i===3){reduction*=.5;mark('矛墙')}
           if(front?.i===6){reduction*=.55;mark('工兵掩护')}
           if(u.i===5&&t.hp<=t.max/2){n*=1.4;mark('追射')}
           add(u,t,n,note,reduction)
@@ -183,7 +197,7 @@ export const Formation = (() => {
     wave('战法',orders)
     for(const [title,ids] of [['弓骑突袭',[4,5]],['枪工推进',[3,6]]]){
       if(!total(s,0)||!total(s,1))break
-      wave(title,ids.flatMap(i=>[{id:i},{id:i+7}]))
+      wave(title,ids.flatMap(i=>s.joinedRound?[{id:i},{id:i+7},{id:i+14}]:[{id:i},{id:i+7}]))
     }
     const fires=s.units.filter(t=>t.hp&&t.status.burn).map(t=>{
       const a=t.status.burn.source
@@ -201,8 +215,8 @@ export const Formation = (() => {
   }
   function next(events){
     const s=structuredClone(events.at(-1).snap)
-    if(!s.over){s.round++;s.moved=false;nextTurn(s)}
+    if(!s.over){s.round++;s.moved=false;if(s.joinedRound)s.aidMoved=false;nextTurn(s)}
     return s
   }
-  return {layouts,create,assemble,move,army,at,total,available,depth,lane,range,skill,targets,bestAim,order,autoOrder,play,next}
+  return {front,strength,freeMove,layouts,create,assemble,move,army,at,total,available,depth,lane,range,skill,targets,bestAim,order,autoOrder,play,next}
 })()

@@ -8,7 +8,8 @@ test('赤缨骑九宫出征，行军和战中刷新后可续，首胜仅领一�
   await expect(page.locator('#tab-heroes')).toBeEnabled()
   await page.evaluate(()=>{
     const key='sanguo-rise-v1',s=JSON.parse(localStorage.getItem(key)!)
-    s.guideDone=true;s.levels.town=6;s.owned=[9,1,12];s.expeditionTeams={0:s.owned}
+    // This fixture exercises a legacy 48-soldier save.
+    s.armyVersion=1;s.guideDone=true;s.levels.town=6;s.owned=[9,1,12];s.expeditionTeams={0:s.owned}
     s.heroProgress={9:{level:5},1:{level:5},12:{level:5}}
     s.units={spear:18,horse:10,bow:10,engineer:10};s.wallet.troops=48
     localStorage.setItem(key,JSON.stringify(s))

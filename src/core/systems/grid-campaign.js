@@ -56,51 +56,95 @@ export function campaignGrid(b,targetId,target,formation,army,team,now,bonus,pac
     grid:{opening,frames:[],reward:b.victoryLoot(target,pact)},rounds:[],loot:{}}
 }
 
+// Reinforcements share the original battle's terrain and world modifiers.
+// Do not extend opening: old frames must still contain only the original armies.
+export function attachRelief(grid,p){
+  const {team,army,formation,count:size,arrive}=p
+  const roster=detach(army,team,size>=300?assigned(team,size):null)
+  const bonds=teamBonds({team:team.map(h=>h.asset),army})
+  const units=G.assemble([roster],[bonds],[deployment(formation)]).units.map(u=>({...u,id:u.id+14,force:2}))
+  const field={formation,army:{...army},team:team.map(({asset,name,faction})=>({asset,name,faction,skills:[]}))}
+  grid.relief={units,bonds,field,arrive}
+}
+function join(s,relief,round){
+  s.joinedRound=round
+  s.aidField={...s.field,...relief.field}
+  s.bonds=[...s.bonds.slice(0,2),relief.bonds]
+  s.units=s.units.concat(structuredClone(relief.units))
+  return s
+}
+
 // Only mutable fields are stored per frame. Reports replay actual snapshots,
 // without invoking the damage rules or dispatching any commands.
 function pack({snap,...frame}){
-  return {...frame,rest:snap.rest,over:snap.over,rows:snap.units.map(u=>[u.slot,u.hp,u.kills,u.rage,u.fraction||0,u.status])}
+  return {...frame,...(snap.joinedRound?{joinedRound:snap.joinedRound}:{}),rest:snap.rest,over:snap.over,rows:snap.units.map(u=>[u.slot,u.hp,u.kills,u.rage,u.fraction||0,u.status])}
 }
-function unpack(grid,{rows,rest,over,...frame}){
-  const units=grid.opening.units.map((u,i)=>{
+function unpack(grid,{rows,rest,over,joinedRound,...frame}){
+  const base=joinedRound?join({...grid.opening},grid.relief,joinedRound):grid.opening
+  const units=base.units.map((u,i)=>{
     const [slot,hp,kills,rage,fraction,status]=rows[i]
     return {...u,slot,hp,kills,rage,fraction,status}
   })
-  return {...frame,snap:{...grid.opening,units,rest,over,round:frame.round}}
+  return {...frame,snap:{...base,units,rest,over,round:frame.round}}
 }
 export const campaignTrace=grid=>grid.frames.map(f=>unpack(grid,f))
-export function campaignState(grid){
-  return grid.frames.length?G.next([unpack(grid,grid.frames.at(-1))]):structuredClone(grid.opening)
+export function reinforceState(s,grid,now){
+  if(s.joinedRound||s.over||!grid.relief||now<grid.relief.arrive)return false
+  join(s,grid.relief,s.round)
+  s.rest.push(null)
+  return true
+}
+export function campaignState(grid,now=Date.now()){
+  const s=grid.frames.length?G.next([unpack(grid,grid.frames.at(-1))]):structuredClone(grid.opening)
+  reinforceState(s,grid,now)
+  return s
 }
 
-function arrange(s,slots){
+function arrange(s,slots,force=0){
   if(!Array.isArray(slots)||slots.length!==7||new Set(slots).size!==7||
     !slots.every(k=>Number.isInteger(k)&&k>=0&&k<9))return false
-  if(s.round===1){slots.forEach((p,i)=>s.units[i].slot=p);return true}
-  const moved=G.army(s,0).find(u=>slots[u.id]!==u.slot)
-  if(moved&&!G.move(s,moved.slot,slots[moved.id]))return false
-  return slots.every((p,i)=>s.units[i].slot===p)
+  const offset=force*7
+  if(G.freeMove(s,force)){slots.forEach((p,i)=>s.units[offset+i].slot=p);return true}
+  const moved=G.army(s,0,force).find(u=>slots[u.i]!==u.slot)
+  if(moved&&!G.move(s,moved.slot,slots[moved.i],0,force))return false
+  return slots.every((p,i)=>s.units[offset+i].slot===p)
 }
 export function resolveGrid(m,command,now,timeout=false){
   if(!m?.grid||m.outcome||now<m.arrive||(!timeout&&now>=m.battleEnd))return false
-  let state=campaignState(m.grid)
+  let state=campaignState(m.grid,now)
   if(!timeout){
     if(command?.start!==m.start||command.round!==state.round)return false
-    if(command.finish!==true&&!arrange(state,command.slots))return false
+    if(command.finish!==true){
+      if(!arrange(state,command.slots))return false
+      if(state.joinedRound?!arrange(state,command.aid?.slots,2):command.aid!==undefined)return false
+    }
   }
   const finish=timeout||command.finish===true
   do{
     const order=finish?G.autoOrder(state,true):{id:command.id,aim:command.aim,ultimate:command.ultimate}
+    if(state.joinedRound)order.aid=finish?G.autoOrder(state,true,2):command.aid
     const frames=G.play(state,order)
     if(!frames.length)return false
     const initial=frames[0]
     state=G.next(frames)
-    const player=G.total(state,0),enemy=G.total(state,1)
+    const player=G.strength(state,0),enemy=G.total(state,1)
+    let aid
+    if(state.joinedRound){
+      const p=m.aid
+      const kills=force=>state.units.slice(force*7,force*7+7).reduce((n,u)=>n+u.kills,0)
+      p.joinedRound=state.joinedRound
+      const previous=p.player??p.count
+      p.player=G.strength(state,2)
+      p.playerUnits=fieldArmy(state,0,2)
+      aid={player:p.player,playersLost:previous-p.player,playerUnits:p.playerUnits,
+        enemiesLost:kills(2)-(p.kills||0),field:initial.aidField,water:initial.aidEvent}
+      m.kills=kills(0);p.kills=kills(2)
+    }
     const effects=frames.flatMap(f=>f.casts.filter(c=>state.units[c.id].i<3).map(c=>{
       const u=state.units[c.id]
       return {side:u.side?'enemy':'ally',name:c.name,caster:u.name,asset:u.key}
     }))
-    m.rounds.push({player,enemy,playersLost:m.player-player,enemiesLost:m.enemy-enemy,
+    m.rounds.push({player,enemy,...(aid?{aid}:{}),playersLost:m.player-player,enemiesLost:m.enemy-enemy,
       playerUnits:fieldArmy(state,0),enemyUnits:fieldArmy(state,1),effects,
       water:initial.event,enemyFormation:initial.enemyFormation,field:initial.field})
     m.grid.frames.push(...frames.map(pack))
@@ -110,7 +154,7 @@ export function resolveGrid(m,command,now,timeout=false){
     m.outcome=state.over==='胜利'?'win':state.over==='败北'?'loss':'draw'
     if(m.outcome==='win')m.loot={...m.grid.reward}
     m.battleEnd=timeout?m.battleEnd:now
-    m.end=m.battleEnd+(m.player?returnTime:0)
+    m.end=m.battleEnd+(m.player||m.aid?.player?returnTime:0)
     if(timeout)m.grid.timeout=true
   }
   return true

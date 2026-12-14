@@ -774,13 +774,11 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     const bonus=Object.keys(state.campaign).length*.05+guards.percent/100,pact=regionalPact(site.region),target=route||orderedTarget(site,order);
     const ration=combat.large&&!route?marchFood(count,site):0;
     if(state.wallet.food<ration)return '行粮不足，需 '+ration+' 粮草，请先收割农田';
-    const rolls=[];
-    const sample=()=>{const value=random();rolls.push(value);return value;};
     const next=grid?campaignGrid(combat,targetId,target,formation,army,team,now,bonus,pact):
-      combat.create(count,formation,targetId,now,combat.large?sample:random,bonus,army,team,pact,target);
+      combat.create(count,formation,targetId,now,random,bonus,army,team,pact,target);
     if(state.mission)state.wings.push(state.mission);
     state.mission=next;
-    game.field.register(next,ids,target,bonus,guards,rolls,route);
+    game.field.register(next,ids,target,bonus,guards,route);
     if(combat.large&&!route){
       state.wallet.food-=ration;
       state.mission.ration=ration;
@@ -830,9 +828,13 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
   }
   function settleOne(mission,now) {
     delete mission.supportPlan;
-    const losses = mission.count-mission.player;
+    const relief=mission.aid?.joinedRound?mission.aid:null;
+    const losses = mission.count-mission.player+(relief?relief.count-relief.player:0);
     if (mission.army) {
-      for (const id of combat.unitIds) state.units[id] -= mission.army[id]-mission.playerUnits[id];
+      for (const id of combat.unitIds) {
+        state.units[id] -= mission.army[id]-mission.playerUnits[id];
+        if(relief)state.units[id]-=relief.army[id]-relief.playerUnits[id];
+      }
     } else state.units.spear -= losses;
     const target = combat.targets[mission.targetId];
     let conquest = '';
@@ -857,8 +859,10 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
       conquest+=' · 横江粮船恢复通航';
     }
     state.wallet.troops -= losses;
-    casualties(state,mission,mission.targetId==='rival'?'pk':target.campaign?'siege':target.elite||mission.targetId==='shu-pass'?'elite':
-      mission.targetId==='bandits'||target.level===1?'newbie':'ordinary',mission.end);
+    const kind=mission.targetId==='rival'?'pk':target.campaign?'siege':target.elite||mission.targetId==='shu-pass'?'elite':
+      mission.targetId==='bandits'||target.level===1?'newbie':'ordinary';
+    casualties(state,mission,kind,mission.end);
+    if(relief)casualties(state,relief,kind,mission.end);
     if(mission.road){
       state.roadGrain+=mission.road.grain;
       conquest+=' · '+roadResult(mission);
@@ -866,9 +870,16 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     if (mission.commander) {
       const base=(mission.outcome==='win'?22:10)+(target.level||0)*3+(target.campaign?10:0)+(mission.pact?.xp||0);
       const team=mission.team?.length?mission.team:[mission.commander];
-      mission.awards=team.map((h,i)=>({index:h.index,name:h.name,xp:(i?Math.floor(base/2):base)+(mission.road?.merit||0)}));
-      mission.xp=mission.awards[0].xp;
-      for(const h of mission.awards)addExperience(h.index,h.xp);
+      // One XP pool: split half equally, half by actual casualties inflicted.
+      const kills=relief?mission.kills+relief.kills:0;
+      const share=relief?.joinedRound?Math.round(base*(kills ? .25+.5*relief.kills/kills:.5)):0;
+      const credit=(force,list,points)=>{
+        force.awards=list.map((h,i)=>({index:h.index,name:h.name,xp:(i?Math.floor(points/2):points)+(mission.road?.merit||0)}));
+        force.xp=force.awards[0].xp;
+        for(const h of force.awards)addExperience(h.index,h.xp);
+      };
+      credit(mission,team,base-share);
+      if(relief)credit(relief,relief.team,share);
     }
     for (const [id,amount] of Object.entries(mission.loot)) state.wallet[id] += amount;
     if(mission.convoy?.route==='ridge')state.ridgeCavalry=cavalryHeavy(mission);
@@ -879,8 +890,8 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     dailyProgress('fought',now);
     state.reports = [mission,...state.reports].slice(0,12);
     return (mission.slot>=0?'队伍 '+(mission.slot+1)+' · ':'')+(mission.convoy?.name||target.name)+' · '+combat.outcomes[mission.outcome]+
-      ' · '+(mission.player?'归营 '+mission.player+' 人':'队伍已全军覆没')+conquest+
-      (mission.commander?' · '+mission.commander.name+'战功 +'+mission.xp:'')+' · 战报已存档';
+      ' · '+(relief?'主力归营 '+mission.player+' · 援军归营 '+relief.player+' 人':mission.player?'归营 '+mission.player+' 人':'队伍已全军覆没')+conquest+
+      (mission.commander?' · '+mission.commander.name+'战功 +'+mission.xp:'')+(relief?' · '+relief.team[0].name+'战功 +'+relief.xp:'')+' · 战报已存档';
   }
   const game = {get freight(){return freight;},syncRules,mobilize,freeBeds,quote,enqueue,heal,healCost,refill,retrain,restorePlan,marchFood,startJourney,journeyOrder,wearRelic,marchGrid,issueGrid,weeklyGrid,weeklyOrder,orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
   game.field=fieldCommand(game,()=>combat,complete);

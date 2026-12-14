@@ -440,7 +440,7 @@ export function initBattleView() {
     return '<div class="section"><h2 class="section-title">战报回放</h2>'+
       (state.reports.length?'<div class="battle-reports">'+state.reports.map((report,index)=>
         '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.slot>=0?'队伍 '+(report.slot+1)+' · ':'')+(report.grid?'九宫 · ':'')+(report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
-        formations[report.formation].name+' · '+report.rounds.length+' 回合 · 归营 '+report.player+' 人</small></span><span>回放</span></button>'
+        formations[report.formation].name+' · '+report.rounds.length+' 回合 · '+(report.aid?.joinedRound?'主力损 '+(report.count-report.player)+' · 援军损 '+(report.aid.count-report.aid.player):'归营 '+report.player+' 人')+'</small></span><span>回放</span></button>'
       ).join('')+'</div>':'<p class="hint">第一次出征结束后可回看战斗。</p>')+'</div>';
   }
   function units(side, id, left, start) {
@@ -497,13 +497,13 @@ export function initBattleView() {
     if(report.aid&&p.phase==='march'&&report.frontArrival<=now)return heading('等待援军会师',targets[report.targetId].name)+'<p>主力已到达，援军预计 '+p.seconds+' 秒后赶到。</p>';
     if(report.grid){
       const gridTitle=p.phase==='march'?'九宫行军中':report.outcome?'九宫战斗 · '+outcomes[report.outcome]:'等待军令 · 第 '+(report.rounds.length+1)+' 回合';
-      const info=p.phase==='march'?p.seconds+' 秒后抵达，届时可指挥作战':report.outcome?'我军余 '+report.player+' 人 · 归营后结算':
-        '我军 '+report.player+' 人 · 敌军 '+report.enemy+' 人 · 余 '+p.seconds+' 秒后托管';
+      const info=p.phase==='march'?p.seconds+' 秒后抵达，届时可指挥作战':report.outcome?'我军余 '+(report.player+(report.aid?.player||0))+' 人 · 归营后结算':
+        '主力 '+report.player+(report.aid?.joinedRound?' · 援军 '+report.aid.player:'')+' 人 · 敌军 '+report.enemy+' 人 · 余 '+p.seconds+' 秒后托管';
       return heading(gridTitle,targets[report.targetId].name+' · '+formations[report.formation].name)+
         '<p>'+report.team.map(v=>v.name+' Lv.'+v.level).join('　')+'</p><p class="mission-time">'+info+'</p>'+
         (p.phase==='march'?'<progress class="grid-route" max="1" value="'+p.fraction+'"></progress>':
         button(report.outcome?'九宫战报':report.rounds.length?'继续指挥':'进入九宫战场','grid-open',{main:true})+
-        (report.outcome?'':button('托管剩余回合','grid-finish')));
+        (report.outcome?'':button(report.grid.relief&&now<report.aid.arrive?'立即托管（不等援军）':'托管剩余回合','grid-finish')));
     }
     const title = {march:'行军中',fight:'自动交战',return:'正在归营',done:'出征结束'}[p.phase];
     const target = b.reportTarget(report);
@@ -576,7 +576,7 @@ export function initBattleView() {
       button('保存本队阵型与配兵','save-loadout',{disabled:!!reason})+
       (post?'<p class="field-note">可驻防 '+existing+'/2 队。抵达后，同战区新出征获攻击加成，每队 4%～10%，合计至多 20%。撤防后归还兵力。</p>'+
         button((existing?'增驻':'驻防')+targets[id].name+' · 行粮 '+cost,'post',{disabled:!!locked||existing>=2}):'')+
-      (canAid?'<p class="field-note">会师后，主攻队命中威力加成 +'+field.aidRate(m,roster,formation)+'%。援军约 '+Math.ceil(targets[id].march*.65/1000)+' 秒抵达，随主队回营，提供掩护，不单独扣兵或发奖。</p>'+
+      (canAid?'<p class="field-note">'+(m.grid?'':'本场将转为九宫指挥。')+'援军约 '+Math.ceil(targets[id].march*.65/1000)+' 秒抵达。两队各自布阵下令，分计战功和伤亡。会师首轮敌军先攻援军，之后轮换。提前结束则援军不参战。</p>'+
         '<button class="btn" data-battle="aid" data-choice="'+m.start+'" '+(locked?'disabled':'')+'>确认增援队伍 '+(m.slot+1)+' · 行粮 '+cost+'</button>':
         m?'<p class="hint">此处已派兵，请改选目标或查看正在进行的战斗。</p>':'');
   }

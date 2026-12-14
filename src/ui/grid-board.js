@@ -3,7 +3,7 @@ import {lossNote} from './muster'
 import {relicText,seals} from '../core/systems/journey-data'
 import {jointLines} from '../core/systems/joint-report'
 import {frontField} from '../render/campaign-art'
-import {campaignState,campaignTrace} from '../core/systems/grid-campaign'
+import {campaignState,campaignTrace,reinforceState} from '../core/systems/grid-campaign'
 import {fieldRound,gridFormations} from '../core/systems/grid-field'
 import {effects,charged,artInfo} from '../core/systems/grid-skills'
 import {Formation as G} from '../core/systems/grid'
@@ -20,6 +20,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   root.innerHTML=`
     <div class="g-field">
       <div class="sky"><div id="g-own" class="force"></div><div id="g-round" class="round"></div><div id="g-foe" class="force foe"></div></div>
+      <div id="g-forces" hidden aria-label="切换指挥队伍"></div>
       <div class="g-theatre">
         <div class="g-half friendly"><div class="g-rows"></div><div class="g-board" id="g-a"></div></div>
         <div id="g-vs">陣</div>
@@ -41,7 +42,12 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   const panel=$('g-panel'),canvas=$('g-fx'),ctx=canvas.getContext('2d')
   let special,state,pick,aim,selected,undo,layout,start,trace,compare,frame,elapsed,landed,auto,paused,replay,index,view
   const sprites={},spells={}
-  for(const u of (mission?.grid.opening||G.create(drafts)).units){
+  const clock=()=>globalThis.Sanguo?.clockNow?.()??Date.now()
+  const groupName=id=>id>=14?'援军':id>=7?'敌军':'主力'
+  let force=0,draftsByForce={}
+  const visible=u=>u.side||(u.force||0)===force
+  function loadSprite(u){
+    if(sprites[u.id])return
     const path=u.i<3&&!u.npc?'figure-'+u.key:(u.side?'enemy':'ally')+'-'+u.key+'-poses'
     sprites[u.id]='./assets/effects/'+path+'.webp'
     if(u.spell){
@@ -49,6 +55,22 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       sheet.onload=()=>{spells[u.id]=sheet}
       sheet.src=src
     }
+  }
+  ;(mission?.grid.opening||G.create(drafts)).units.forEach(loadSprite)
+  mission?.grid.relief?.units.forEach(loadSprite)
+  function resetOrders(){
+    force=state.joinedRound&&!G.strength(state,0)?2:0
+    draftsByForce={}
+    undo=null
+    choose(G.order(state,0,force).id)
+  }
+  function switchForce(next,confirmed=false){
+    draftsByForce[force]={pick,aim,special,undo,confirmed}
+    force=next;selected=null
+    const saved=draftsByForce[next]
+    if(saved)({pick,aim,special,undo}=saved)
+    else{undo=null;choose(G.order(state,0,force).id)}
+    render()
   }
   function init(slots,which=drafts[0].layout){
     layout=slots?which:drafts[0].slots?-1:which;state=G.create(drafts,slots);pick=G.targets(state,state.units[0],G.bestAim(state,state.units[0])).length?0:G.order(state,0).id;aim=pick===null?0:G.bestAim(state,state.units[pick]);selected=null;undo=null;trace=[];index=0
@@ -58,45 +80,62 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     trace=campaignTrace(mission.grid)
     index=trace.length
     layout=gridFormations.indexOf(mission.formation)
-    state=campaignState(mission.grid);view=state
+    state=campaignState(mission.grid,clock());view=state
     start={layout};compare=undo=selected=frame=null
     auto=replay=paused=false
-    choose(G.order(state,0).id)
+    resetOrders()
   }
   if(mission)restoreCampaign()
   else init()
   const cell=(side,p)=>$('gc-'+side+'-'+p)
   const pos=p=>['前','中','后'][G.depth(p)]+['左','中','右'][G.lane(p)]
   const button=(k,t,prime=false)=>'<button data-do="'+k+'" class="'+(prime?'primary':'')+'">'+t+'</button>'
-  const slots=()=>[0,1].map(side=>state.units.filter(u=>u.side===side).map(u=>u.slot))
+  const slots=()=>[0,1,2].map(i=>state.units.slice(i*7,i*7+7).map(u=>u.slot))
   const victimCount=(u,a)=>u?G.targets(state,u,a).length:0
   const active=()=>!pending&&!frame&&!state.over
-  const moveable=()=>active()&&!auto&&(!undo||state.round===1)
+  const moveable=()=>active()&&!auto&&(!undo||G.freeMove(state,force))
   const getEnemy=()=>G.order(state,1)
   function team(i){
-    const n=G.total(view,i)
-    return '<strong>'+(i?'敌':'我')+'</strong><div class="stats"><div class="team"><b>'+(mission&&i?mission.opponent.name:view.units[i*7].name+'军')+'</b><em>'+n.toLocaleString('en-US')+'<small> / '+totals[i]+'</small></em></div>'+bondLabel(i)+'<div class="bar"><i style="width:'+100*n/totals[i]+'%"></i></div></div>'
+    const n=G.total(view,i),max=totals[i]+(!i&&view.joinedRound?mission.aid.count:0)
+    return '<strong>'+(i?'敌':'我')+'</strong><div class="stats"><div class="team"><b>'+(mission&&i?mission.opponent.name:view.joinedRound?'联军':view.units[i*7].name+'军')+'</b><em>'+n.toLocaleString('en-US')+'<small> / '+max+'</small></em></div>'+bondLabel(i)+'<div class="bar"><i style="width:'+100*n/max+'%"></i></div></div>'
   }
   function bondLabel(side){
-    const bond=view.bonds[side].find(b=>b.active&&(!b.turns||view.round<=b.turns))
+    const bond=view.bonds[side||force].find(b=>b.active&&(!b.turns||view.round<=b.turns))
     return bond?'<small class="team-bond">'+bond.name+' · '+(bond.stat==='guard'?'减伤':bond.stat==='attack'?'攻击':troops[bond.stat])+'+'+bond.percent+'%</small>':''
   }
   function badges(u){
     return Object.keys(u.status).map(k=>'<i class="state-'+k+'">'+effects[k][0]+'</i>').join('')
   }
+  function forceBar(){
+    const bar=$('g-forces')
+    bar.hidden=!mission?.grid.relief||!view.joinedRound&&(!!frame||!!state.over)
+    if(bar.hidden)return
+    if(!view.joinedRound){
+      bar.textContent='援军还有 '+Math.max(0,Math.ceil((mission.aid.arrive-clock())/1000))+' 秒抵达 · 可等待或先出击'
+      return
+    }
+    const target=G.front(view)
+    bar.innerHTML=[0,2].map(i=>{
+      const n=G.strength(view,i),side=i?'援军':'主力'
+      const mark=!n?'溃败':active()&&force!==i&&draftsByForce[i]?.confirmed?'已定令':view.units[i*7].name
+      return '<button data-force="'+i+'" aria-pressed="'+(i===force)+'" '+(pending?'disabled':'')+'>'+
+        '<b>'+side+' '+n+'</b> '+mark+(!view.over&&target===i?'<em>受攻</em>':'')+'</button>'
+    }).join('')
+  }
   function drawBoard(){
+    forceBar()
     $('g-own').innerHTML=team(0);$('g-foe').innerHTML=team(1)
     $('g-round').innerHTML='第<b>'+view.round+'</b>回合'
     const rival=getEnemy(),mine=state.units[pick],enemy=state.units[rival.id]
     for(const side of [0,1]){
       const caster=side?mine:enemy
-      const area=frame?frame.casts.filter(c=>view.units[c.id].side!==side).flatMap(c=>c.zone):
-        active()&&caster?G.range(state,caster,side?aim:rival.aim):[]
+      const area=frame?frame.casts.filter(c=>view.units[c.id].side!==side&&(side||(c.targetForce||0)===force)).flatMap(c=>c.zone):
+        active()&&caster&&(side||force===G.front(state))?G.range(state,caster,side?aim:rival.aim):[]
       const enabled=side?active()&&mine?.shape===2:moveable()
       $(side?'g-b':'g-a').innerHTML=Array.from({length:9},(_,p)=>{
-        const u=G.at(view,side,p),acting=frame?frame.casts.some(c=>c.id===u?.id):active()&&u?.id===(side?rival.id:pick)
+        const u=G.at(view,side,p,side?0:force),acting=frame?frame.casts.some(c=>c.id===u?.id):active()&&u?.id===(side?rival.id:pick)
         const classes=['g-cell',area.includes(p)?'zone':'',u?'':'open',!side&&p===selected?'selected':'',acting&&u?'acting':'',
-          frame&&landed&&frame.fx.some(f=>view.units[f.t].side===side&&view.units[f.t].slot===p)?'hurt':'']
+          frame&&landed&&frame.fx.some(f=>visible(view.units[f.t])&&view.units[f.t].side===side&&view.units[f.t].slot===p)?'hurt':'']
         const label=(side?'敌军':'我军')+pos(p)+(u?u.name+(u.i<3?troops[u.type]:'')+u.hp+'人':'空位')+(area.includes(p)?side?'命中区':'危险区':'')
         const art=u?u.i<3&&!u.npc?'<img class="g-figure" src="'+sprites[u.id]+'" alt="">':
           '<div class="g-rank '+u.key+'">'+[0,1,2].map(i=>'<i style="background-image:url('+sprites[u.id]+');'+(i*3>=Math.ceil(9*u.hp/u.max)?'visibility:hidden':'')+'"></i>').join('')+'</div>':''
@@ -110,9 +149,9 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   }
   const tips=u=>u.i<3?shapes[u.shape]:[null,null,null,'置于前排可挡贯穿与骑兵','优先绕后突袭同路后军','追射残兵，半血以下增伤','保护正后方一格，减伤 45%'][u.i]
   function controls(){
-    if(active()&&(pick===null||(!victimCount(state.units[pick],aim)&&G.order(state,0).id===null)))choose(G.order(state,0).id)
+    if(active()&&(pick===null||(!victimCount(state.units[pick],aim)&&G.order(state,0,force).id===null)))choose(G.order(state,0,force).id)
     const wait=active(),u=state.units[pick],foe=getEnemy(),en=state.units[foe.id],count=victimCount(u,aim)
-    const ready=G.available(state,0)
+    const ready=G.available(state,0,force)
     $('g-auto').innerHTML=(auto?'手动':'自动')
     $('g-auto').disabled=pending||replay||!!state.over
     $('g-auto').setAttribute('aria-pressed',auto)
@@ -124,22 +163,22 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     }else if(frame){
       title=(replay?'回看 · ':'')+(paused?'已暂停':frame.title)
       note='第 '+frame.round+' 回合'
-      tip=frame.casts.map(c=>view.units[c.id].name+' · '+c.name).join('　')||frame.field||frame.title
+      tip=frame.casts.map(c=>(view.joinedRound?groupName(c.id)+'·':'')+view.units[c.id].name+' · '+c.name).join('　')||frame.field||frame.title
       opts=replay?button('endReplay','返回战报'):frame.fx.length?(landed?'我军损兵 '+damage(frame,0)+'　·　敌军损兵 '+damage(frame,1):'两军交锋'):'九宫布阵'
     }else if(state.over){
       title='战局已定 · '+state.over;note='第 '+state.round+' 回合'
-      tip='我军损兵 '+(totals[0]-G.total(state,0))+'　敌军损兵 '+(totals[1]-G.total(state,1))
+      tip='我军损兵 '+combinedLoss()+'　敌军损兵 '+(totals[1]-G.total(state,1))
       opts=(mission?button('leave',back):button('redo','换阵再战'))+button('replay','回看')
     }else{
-      const moving=G.at(state,0,selected)
+      const moving=G.at(state,0,selected,force)
       title=moving?'换位 · '+moving.name:en?(foe.ultimate?'敌绝技 · ':'敌策 · ')+en.name+' '+(foe.ultimate?en.ultimate:G.skill(en)):'敌将暂未出招'
       note=moving?tips(moving):(u?u.name+' · '+tips(u)+'，命中 '+count+' 队':'本轮由兵团自动出击')
       tip=moving?'再点一个我方格子移动或交换，点原位取消':!count&&u?'未命中，换位或改选目标':
-        (!u&&ready.length&&!undo?'移武将至有敌军的一路':undo&&state.round!==1?'本轮已换位':u?.shape===2?'点敌格选目标':state.round===1?'点我军两格换位':'本轮可换位一次')+'　<span>红框避险</span> · <b>金框命中</b>'
+        (!u&&ready.length&&!undo?'移武将至有敌军的一路':undo&&!G.freeMove(state,force)?'本轮已换位':u?.shape===2?'点敌格选目标':state.round===1?'点我军两格换位':'本轮可换位一次')+'　<span>红框避险</span> · <b>金框命中</b>'
       opts=state.round===1?G.layouts.map((o,i)=>'<button data-layout="'+i+'" aria-pressed="'+(i===layout)+'">'+o.name+'</button>').join(''):
         '<span>第 '+state.round+' / 8 回合</span>'
       if(mission){
-        const brief=fieldRound(state)
+        const brief=fieldRound(state,force)
         opts='<span class="field-info">'+brief.label+'</span>'
         if(state.round===1)$('g-go').textContent='出击'
         if(mission.journey&&target.seal&&state.round===1&&!moving){
@@ -156,12 +195,18 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         tip=special?'<b>'+u.ultimate+' '+art.power+'</b> · '+art.text:'本轮使用常规战法，保留怒气'
         if(special)$('g-go').textContent='放绝技'
       }
+      if(view.joinedRound){
+        const other=2-force
+        const joint=draftsByForce[other]?.confirmed||!G.strength(state,other)
+        $('g-go').textContent=!G.strength(state,other)?'出击':joint?'合击出战':force?'援军下令':'主力下令'
+        if(!moving&&!charged(u)&&(!u||count))tip='敌攻<b>'+(G.front(state)?'援军':'主力')+'</b> · '+(!G.strength(state,other)?'友军已溃，独立迎战':joint?'确认后两队同时出击':'下令后切换至'+(other?'援军':'主力'))+(u?.shape===2?' · 点敌格瞄准':'')
+      }
       if(undo)opts+=button('undo','撤销')
     }
     $('g-tip').innerHTML=error||tip
     $('g-text').innerHTML='<b>'+title+'</b><span>'+note+'</span>'
     $('g-options').innerHTML=opts
-    $('g-cards').innerHTML=view.units.slice(0,3).map(v=>{
+    $('g-cards').innerHTML=view.units.slice(force*7,force*7+3).map(v=>{
       const available=ready.some(h=>h.id===v.id)
       const current=frame?frame.casts.some(c=>v.id===c.id):wait&&v.id===pick
       const label=!v.hp?'溃败':!wait?v.name:!available?'休整一轮':v.name+' · '+['一路','一排','四格'][v.shape]
@@ -170,11 +215,12 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       return '<button class="choice '+(showArt?'art-ready ':'')+(current?'chosen':'')+'" data-pick="'+v.id+'" aria-pressed="'+current+'" '+(wait&&available?'':'disabled')+'><img src="'+portrait(v)+'" alt="">'+rage+'<b>'+(showArt?v.ultimate:G.skill(v))+'</b><small>'+label+'</small></button>'
     }).join('')
   }
+  const combinedLoss=()=>totals[0]+(state.joinedRound?mission.aid.count:0)-G.total(state,0)
   const damage=(f,side)=>f.fx.reduce((n,v)=>n+(f.snap.units[v.t].side===side?v.loss:0),0)
   function render(){controls();drawBoard()}
   function exchange(from,to){
     const before=slots(),old=layout
-    if(moveable()&&G.move(state,from,to)){
+    if(moveable()&&G.move(state,from,to,0,force)){
       undo={before,old};layout=-1;Theatre.cue('unit')
     }
     selected=null;render()
@@ -183,10 +229,10 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     pick=id;selected=null;special=charged(state.units[id])
     aim=state.units[id]?.shape===2?G.bestAim(state,state.units[id]):0
   }
-  async function issue(o){
+  async function issue(command){
     pending=true;error='';render()
     try{
-      const next=await session.send({start:mission.start,serial:mission.journey?.serial,round:state.round,slots:slots()[0],id:o.id,aim:o.aim,ultimate:!!o.ultimate})
+      const next=await session.send({start:mission.start,serial:mission.journey?.serial,round:state.round,...command})
       if(!session.alive())return
       pending=false
       if(!next||next.rounds.length<state.round)throw Error()
@@ -201,8 +247,23 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   }
   function execute(){
     if(!active())return
+    if(mission){
+      if(mission.grid.relief)syncResult()
+      if(!active())return
+      const other=2-force
+      if(!auto&&state.joinedRound&&G.strength(state,other)&&!draftsByForce[other]?.confirmed){
+        switchForce(other,true);return
+      }
+      const orderFor=i=>{
+        const d=i===force?{pick,aim,special,undo}:draftsByForce[i]
+        const cmd=auto||!d?G.autoOrder(state,G.freeMove(state,i)||!d?.undo,i):{id:d.pick,aim:d.aim,ultimate:d.special}
+        return {slots:slots()[i],id:cmd.id,aim:cmd.aim,ultimate:!!cmd.ultimate}
+      }
+      const command=orderFor(0)
+      if(state.joinedRound)command.aid=orderFor(2)
+      void issue(command);return
+    }
     const o=auto?G.autoOrder(state,state.round===1||!undo):{id:pick,aim,ultimate:special}
-    if(mission){void issue(o);return}
     const frames=G.play(state,o)
     if(!frames.length)return
     if(!start){
@@ -216,13 +277,14 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     $('g-arts').hidden=true
     frame=trace[index++];elapsed=0;landed=false
     if(frame){
+      force=frame.snap.joinedRound?(frame.casts.find(c=>c.targetForce!==undefined)?.targetForce??G.front(frame.snap)):0
       const specials=frame.casts.filter(c=>c.ultimate)
       if(specials.length){
         const box=$('g-arts')
         box.innerHTML=specials.map(c=>{
           const u=frame.snap.units[c.id],art=artInfo(u)
           const src=u.spell?'./assets/ultimates/'+u.key+'.webp':portrait(u)
-          return '<div class="burst side-'+u.side+'"><img class="'+(u.spell?'panorama':'')+'" alt="" src="'+src+'"><div><small>'+(u.side?'敌':'我')+' · '+u.name+'　怒 −100</small><strong>'+c.name+'</strong><span>'+art.text+'</span></div></div>'
+          return '<div class="burst side-'+u.side+'"><img class="'+(u.spell?'panorama':'')+'" alt="" src="'+src+'"><div><small>'+groupName(u.id)+' · '+u.name+'　怒 −100</small><strong>'+c.name+'</strong><span>'+art.text+'</span></div></div>'
         }).join('')
         box.hidden=false
         Theatre.cue('cast-'+artInfo(frame.snap.units[specials[0].id]).sound)
@@ -242,8 +304,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       if(state.over==='胜利')Theatre.cue('victory')
       render();show('result')
     }else{
-      const o=G.order(state,0)
-      choose(o.id)
+      resetOrders()
       if(auto)execute()
       else render()
     }
@@ -261,7 +322,9 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       if(frame.fx.length)Theatre.cue(frame.title==='战法'?'critical':'strike')
     }
     if(!Theatre.reduced.matches)for(const cast of frame.casts){
-      const v=view.units[cast.id],el=cell(v.side,v.slot)
+      const v=view.units[cast.id]
+      if(!visible(v))continue
+      const el=cell(v.side,v.slot)
       const art=el.querySelector('.g-art')
       if(!art)continue
       const horizontal=el.closest('.g-half').offsetWidth<root.offsetWidth*.6
@@ -280,7 +343,9 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h)
     if(!frame||p>=1)return
     const posOf=id=>{
-      const v=frame.snap.units[id],r=cell(v.side,v.slot).getBoundingClientRect()
+      const v=frame.snap.units[id]
+      if(!visible(v))return [v.force?w*.94:w*.06,h*.78]
+      const r=cell(v.side,v.slot).getBoundingClientRect()
       return [r.left-rect.left+r.width*.5,r.top-rect.top+r.height*.44]
     }
     const motion=!Theatre.reduced.matches
@@ -304,7 +369,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         const sheet=spells[cast.id]
         if(!sheet)continue
         const from=view.units[cast.id],k=Math.min(7,Math.floor((p-.13)*10))
-        for(const f of frame.fx.filter(f=>f.a===cast.id)){
+        for(const f of frame.fx.filter(f=>f.a===cast.id&&visible(frame.snap.units[f.t]))){
           const [x,y]=posOf(f.t),cellW=sheet.width/4,cellH=sheet.height/2
           const size=Math.min(w*.37,h*.38,194),height=size*cellH/cellW
           ctx.save();ctx.translate(x,y);ctx.scale(from.side?-1:1,1)
@@ -316,6 +381,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     if(p>=.54){
       const t=(p-.54)/.46
       for(const id of new Set(frame.fx.map(f=>f.t))){
+        if(!visible(frame.snap.units[id]))continue
         const [x,y]=posOf(id),hits=frame.fx.filter(f=>f.t===id)
         const reason=hits.find(f=>f.reason)?.reason||''
         const label=frame.snap.units[id].hp?reason.split('·').reverse().find(t=>t&&!t.includes('%')):'溃败'
@@ -338,21 +404,21 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     panel.dataset.view=which
     panel.querySelector('h2').textContent=({intel:'沙盘军情',help:'九宫布阵 · 玩法',result:(mission?target.name+' · ':'演武 · ')+state.over,log:'战况记录'})[which]
     let html=''
-    const opening=view.bonds.flatMap((list,i)=>list.filter(b=>b.active).map(b=>(i?'敌':'我')+' · '+b.name+' '+b.text)).join('<br>')
+    const opening=view.bonds.flatMap((list,i)=>list.filter(b=>b.active).map(b=>groupName(i*7)+' · '+b.name+' '+b.text)).join('<br>')
     const roster=view.units.filter(v=>v.i<3).map(v=>{
       const status=Object.entries(v.status).map(([key,o])=>effects[key][0]+'至第'+o.until+'轮').join(' ')
-      return '<div class="entry"><b>'+(v.side?'敌':'我')+' · '+v.name+'</b>　'+v.level+'级　'+(v.hp?v.hp+'兵 '+(v.level>=5?'怒 '+v.rage:''):'溃败')+' '+status+
+      return '<div class="entry"><b>'+groupName(v.id)+' · '+v.name+'</b>　'+v.level+'级　'+(v.hp?v.hp+'兵 '+(v.level>=5?'怒 '+v.rage:''):'溃败')+' '+status+
         (v.relic?'<small>宝物 · '+v.relic.name+' · '+relicText(v.relic)+'</small>':'')+
         '<small>'+v.skill+' · '+tips(v)+(v.level>=3?'　'+v.passive+' · '+bonusText[v.bonus]+'+25%':'')+'</small>'+
         (v.level>=5?'<small>'+v.ultimate+' · '+artInfo(v).power+' · '+artInfo(v).text+'</small>':'')+'</div>'
     }).join('')
     if(which==='intel'){
       const context=trace.find(x=>x.round===view.round&&x.field)?.snap||view
-      const f=context.field,mods=fieldRound(context),event=mods.event
+      const f=context.field,mods=fieldRound(context,force),event=mods.event
       html='<p><b>'+target.name+' · '+mission.opponent.name+'</b><br>'+mods.label+' · '+f.terrain.note+'</p>'+
         (target.scouting?'<p>'+target.scouting+'</p>':'')+(event?'<p>'+event.crew+' · '+(event.met?'已反制':'守军军令')+'</p>':'')+
-        '<p>我方'+G.layouts[start.layout].name+' · 编队伤害修正</p>'+
-        Object.entries(mods.multipliers[0]).filter(([k])=>mission.army[k]).map(([k,v])=>'<div class="entry">'+troops[k]+' · '+(v.tags.join('、')||'无额外修正')+'</div>').join('')+
+        '<p>'+groupName(force*7)+G.layouts[force?gridFormations.indexOf(mission.aid.formation):start.layout].name+' · 编队伤害修正</p>'+
+        Object.entries(mods.multipliers[0]).filter(([k])=>(force?mission.aid:mission).army[k]).map(([k,v])=>'<div class="entry">'+troops[k]+' · '+(v.tags.join('、')||'无额外修正')+'</div>').join('')+
         '<p>对克制兵种增伤 20%。成长加成按武将单独计算。</p>'+roster
     }
     if(which==='help')html=`
@@ -361,6 +427,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       <details><summary>查看双方武将 · 怒气与状态</summary>${roster}</details>
       <p>${Object.values(effects).map(([tag,text])=>'<b>'+tag+'</b> '+text).join('<br>')}</p>
       <p>双方战法同时命中，随后施加状态，净化最后生效。护、奋、疲、破持续到下一轮结束，同类刷新时长。灼烧在轮末结算，不受减伤影响。</p>
+      <p>援军到场后，两队分别布阵、各选一将出招。点队名可切换。会师首轮敌军主攻援军，随后逐轮交替。若一队溃败，另一队继续作战。每支队伍初次入场均可自由布阵。</p>
       <p><b>先看红框，再摆阵。</b>红框是敌方下一招的范围，金框是你的战法。两边最靠近战场中央的一排是前排。</p>
       <p>先点我军一格，再点空格移动或点另一队交换。开战前不限次数，之后每轮可换一次。也可拖动布阵。</p>
       <p><b>每轮选一将出招</b>，下轮该将休整。仅剩一将时可连续施法。赵云沿自身所在一路贯穿，关羽横扫最近一排，周瑜点选敌格火攻相邻四格。</p>
@@ -368,7 +435,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       <p>同阶段双方同时出手。击溃全军或第八轮后余兵多者获胜。${mission?.journey?'单人征途借兵，不扣库存。每轮自动保存，首胜奖励仅发放一次。':mission?.weekly?'周战役借兵，不扣库存。每轮自动保存，周一零点轮换。':mission?.wild?'野战由双方编队在服务器自动交锋。':mission?'正式出征按实扣兵，军令提交后自动保存。抵达五分钟后未完成的回合将托管。':'演武借兵，不扣库存、不发奖励。刷新后重开。'}</p><p>亲卫也计入总兵力。适配兵种使战法伤害提高 15%，满足武将特长再提高 25%。详见上方武将信息。</p>`
 
     if(which==='result'){
-      const ownLoss=totals[0]-G.total(state,0),delta=compare?compare.loss-ownLoss:0
+      const ownLoss=combinedLoss(),delta=compare?compare.loss-ownLoss:0
       html='<p>'+(G.layouts[start.layout]?.name||'自定阵')+' · '+state.round+' 回合<br>我军损兵 <b>'+ownLoss+'</b>　敌军损兵 <b>'+(totals[1]-G.total(state,1))+'</b></p>'
       if(receipt?.journey){
         const treasure=receipt.journey.loot
@@ -383,29 +450,39 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         const awards=receipt.awards?.map(h=>h.name+' +'+h.xp).join('　')
         const reward=Object.entries(receipt.loot).map(([k,v])=>globalThis.Sanguo.resources[k][0]+' +'+v).join('　')
         html+='<p id="grid-receipt"><b>'+(awards||receipt.wild?'已归营':'归营后结算')+'</b> · '+(receipt.wild?.name||receipt.conquest||'九宫出征')+(receipt.grid.timeout?' · 超时托管':'')+
-          (reward?'<br>'+reward:'')+(awards?'<br>战功　'+awards:'')+'</p>'+fieldNote(receipt)+lossNote(receipt)
+          (reward?'<br>'+reward:'')+(awards&&!receipt.aid?.joinedRound?'<br>战功　'+awards:'')+'</p>'+fieldNote(receipt)
+        if(receipt.aid?.joinedRound){
+          html+='<section class="joint-ledger" aria-label="两队战功与伤亡">'+[receipt,receipt.aid].map((r,i)=>
+            '<div><b>'+(i?'援军':'主力')+' · 队伍 '+(r.slot+1)+' · '+G.layouts[gridFormations.indexOf(r.formation)].name+'</b>'+
+            '<p>击退 '+r.kills+'　损兵 '+(r.count-r.player)+'　余 '+r.player+'</p>'+
+            (r.awards?'<p>战功　'+r.awards.map(h=>h.name+' +'+h.xp).join('　')+'</p>':'<p>战功待归营结算</p>')+lossNote(r)+'</div>').join('')+'</section>'+
+            '<button data-watch="'+trace.findIndex(f=>f.round===receipt.aid.joinedRound)+'">回看会师 · 第 '+receipt.aid.joinedRound+' 回合</button>'
+        }else html+=lossNote(receipt)
       }
-      const worn=state.units.slice(0,3).filter(u=>u.relic)
+      const worn=state.units.filter(u=>!u.side&&u.i<3&&u.relic)
       if(worn.length)html+='<p>随身宝物 · '+worn.map(u=>u.name+'「'+u.relic.name+'」').join('、')+'</p>'
-      if(receipt)html+=receipt.rounds.map((r,i)=>r.water?'<div class="entry">第 '+(i+1)+' 回合 · '+r.field+'<small>'+r.water.crew+' · 我损 '+r.playersLost+' / 敌损 '+r.enemiesLost+'</small>'+((r.water.weekly||r.water.tower)?'<button data-watch="'+trace.findIndex(f=>f.field&&f.round===i+1)+'">回看'+r.water.label+'</button>':'')+'</div>':'').join('')
+      if(receipt)html+=receipt.rounds.map((r,i)=>r.aid?
+        '<div class="entry">第 '+(i+1)+' 回合 · 合击'+
+        '<small>主力　击退 '+(r.enemiesLost-r.aid.enemiesLost)+' · 损兵 '+r.playersLost+'<br>'+r.field+'</small>'+
+        '<small>援军　击退 '+r.aid.enemiesLost+' · 损兵 '+r.aid.playersLost+'<br>'+r.aid.field+'</small></div>':r.water?'<div class="entry">第 '+(i+1)+' 回合 · '+r.field+'<small>'+r.water.crew+' · 我损 '+r.playersLost+' / 敌损 '+r.enemiesLost+'</small>'+((r.water.weekly||r.water.tower)?'<button data-watch="'+trace.findIndex(f=>f.field&&f.round===i+1)+'">回看'+r.water.label+'</button>':'')+'</div>':'').join('')
       if(compare)html+='<p>同一敌阵 · 上场'+compare.outcome+'，损兵 '+compare.loss+' / '+compare.total+'。本场<b>'+(delta===0?'战损相同':(delta>0?'少损 ':'多损 ')+Math.abs(delta)+' 人')+'</b></p>'
-      for(const side of [0,1]){
-        html+='<details '+(!side?'open':'')+'><summary>'+(side?'敌军':'我军')+' · 兵力明细</summary>'
-        for(const u of state.units.filter(v=>v.side===side&&v.max))html+='<div class="result"><span>'+u.name+(u.i<3?' · '+troops[u.type][0]:'')+'</span><em>击退 '+u.kills+'</em><small>损 '+(u.max-u.hp)+'　余 '+u.hp+'</small></div>'
+      for(const side of state.joinedRound?[0,2,1]:[0,1]){
+        html+='<details '+(!side?'open':'')+'><summary>'+groupName(side*7)+' · 兵力明细</summary>'
+        for(const u of state.units.filter(v=>(v.force||v.side)===side&&v.max))html+='<div class="result"><span>'+u.name+(u.i<3?' · '+troops[u.type][0]:'')+'</span><em>击退 '+u.kills+'</em><small>损 '+(u.max-u.hp)+'　余 '+u.hp+'</small></div>'
         html+='</details>'
       }
-      const saves=trace.flatMap(f=>f.fx).filter(f=>f.t<7&&f.saved)
-      const highlights=trace.flatMap(f=>f.casts.filter(c=>c.ultimate).map(c=>'<button data-watch="'+trace.indexOf(f)+'">第'+f.round+'轮 · '+(c.id<7?'我':'敌')+f.snap.units[c.id].name+' · '+c.name+'　回看</button>'))
+      const saves=trace.flatMap(f=>f.fx).filter(f=>(f.t<7||f.t>=14)&&f.saved)
+      const highlights=trace.flatMap(f=>f.casts.filter(c=>c.ultimate).map(c=>'<button data-watch="'+trace.indexOf(f)+'">第'+f.round+'轮 · '+groupName(c.id)+f.snap.units[c.id].name+' · '+c.name+'　回看</button>'))
       if(highlights.length)html+='<details><summary>绝技回看 · '+highlights.length+' 次</summary><div class="highlights">'+highlights.join('')+'</div></details>'
-      const most=state.units.slice(7).sort((a,b)=>b.kills-a.kills)[0]
+      const most=state.units.slice(7,14).sort((a,b)=>b.kills-a.kills)[0]
       const advice=most.shape===0?'试把矛兵放在这一路前排。':most.shape===1?'试着把前排武将换到工兵身后。':most.shape===2?'分散站位，减少四格战法命中。':most.i===4?'用同路矛兵截骑。':most.i===5?'让工兵掩护残兵。':'用骑兵切入后排，弓兵追击残兵。'
       html+='<p>'+(saves.length?'防护共挡下 '+saves.reduce((n,v)=>n+v.saved,0)+' 点伤害。':'我军未触发有效防护。')+(most.kills?'敌军<b>'+most.name+'</b>击退 '+most.kills+' 人。'+advice:'')+'</p>'
       html+='<div class="actions">'+button('log','逐步战况')+button('replay','整场回看')+(mission?.journey?'':mission?button('leave',back,true):button('edit','换将配兵')+button('redo','换阵再战',true))+'</div>'
     }
     if(which==='log'){
       const log=trace.slice(0,index-(frame&&!landed?1:0)).filter(f=>f.fx.length).reverse()
-      html=(opening?'<p>'+opening+'</p>':'')+(log.map(f=>'<div class="entry"><b>第 '+f.round+' 回合 · '+f.title+'</b><small>'+f.casts.map(c=>(c.id<7?'我':'敌')+f.snap.units[c.id].name+' · '+c.name+(c.rageChange?' 怒'+(c.rageChange>0?'+':'')+c.rageChange:'')+(c.effects.length?' → '+c.effects.join('、'):'')).join('<br>')+'</small>'+
-        f.fx.map(x=>{const a=f.snap.units[x.a],t=f.snap.units[x.t];return '<small>'+(a.side?'敌':'我')+a.name+' → '+t.name+'（'+pos(t.slot)+'） −'+x.loss+' '+x.reason+(x.saved?' · 挡下 '+x.saved:'')+'</small>'}).join('')+'</div>').join('')||'<p>开战后可查阅实际命中、截击与减伤。</p>')
+      html=(opening?'<p>'+opening+'</p>':'')+(log.map(f=>'<div class="entry"><b>第 '+f.round+' 回合 · '+f.title+'</b><small>'+f.casts.map(c=>groupName(c.id)+f.snap.units[c.id].name+' · '+c.name+(c.rageChange?' 怒'+(c.rageChange>0?'+':'')+c.rageChange:'')+(c.effects.length?' → '+c.effects.join('、'):'')).join('<br>')+'</small>'+
+        f.fx.map(x=>{const a=f.snap.units[x.a],t=f.snap.units[x.t];return '<small>'+groupName(a.id)+a.name+' → '+groupName(t.id)+t.name+'（'+pos(t.slot)+'） −'+x.loss+' '+x.reason+(x.saved?' · 挡下 '+x.saved:'')+'</small>'}).join('')+'</div>').join('')||'<p>开战后可查阅实际命中、截击与减伤。</p>')
       if(mission)html=trace.slice(0,index).filter(f=>f.field).map(f=>'<div class="entry">第 '+f.round+' 轮 · '+f.field+(f.event?' · '+f.event.crew:'')+'</div>').join('')+html
       if(!frame&&state.over)html+='<div class="actions">'+button('result','返回战报')+'</div>'
     }
@@ -422,8 +499,15 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     if(op==='close')return
     if(op==='leave'&&session){session.close();return}
     if(pending||session&&(op==='redo'||op==='edit'||d.layout!==undefined))return
+    if(d.force!==undefined){
+      const next=+d.force
+      if(next===force)return
+      if(active())switchForce(next)
+      else{force=next;render()}
+      return
+    }
     if(op==='endReplay'&&replay){
-      index=trace.length;replay=false;paused=false;frame=null;view=state
+      index=trace.length;replay=false;paused=false;frame=null;view=state;force=0
       $('g-arts').hidden=true
       ctx.clearRect(0,0,canvas.width,canvas.height)
       render();show('result');return
@@ -443,7 +527,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     if(d.watch!==undefined){index=+d.watch;paused=false;replay=true;advance();return}
     if(op==='replay'){runReplay();return}
     if(op==='undo'&&undo){
-      undo.before[0].forEach((p,i)=>state.units[i].slot=p);state.moved=false
+      undo.before[force].forEach((p,i)=>state.units[force*7+i].slot=p);state[force?'aidMoved':'moved']=false
       layout=undo.old;undo=null;selected=null
     }
     if(d.layout!==undefined){
@@ -454,14 +538,14 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       const p=+d.place
       if(+d.side){aim=p;selected=null}
       else if(selected!==null){exchange(selected,p);return}
-      else if(G.at(state,0,p))selected=p
+      else if(G.at(state,0,p,force))selected=p
     }
     render()
   }
   let drag=null,suppress=0
   root.addEventListener('pointerdown',e=>{
     const btn=e.target.closest('[data-side="0"]')
-    if(moveable()&&btn&&G.at(state,0,+btn.dataset.place)){
+    if(moveable()&&btn&&G.at(state,0,+btn.dataset.place,force)){
       drag={from:+btn.dataset.place,x:e.clientX,y:e.clientY,id:e.pointerId}
       btn.setPointerCapture(e.pointerId)
     }
@@ -501,6 +585,13 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     if(!session||pending||frame)return
     const latest=session.current()
     if(!latest)return
+    if(!state.over&&!state.joinedRound&&latest.grid.relief){
+      mission=latest
+      if(reinforceState(state,latest.grid,clock())){
+        latest.grid.relief.units.forEach(loadSprite)
+        view=state;error='';render()
+      }else forceBar()
+    }
     if(!state.over&&latest.rounds.length>=state.round){
       mission=latest;restoreCampaign();render()
       if(state.over)show('result')

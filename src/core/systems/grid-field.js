@@ -8,9 +8,9 @@ import {troops,count} from './grid-army'
 
 export const gridFormations=['wedge','crane','square']
 export const acceptsGrid=t=>!!t&&!t.archived&&!t.respawn&&!t.road&&!t.news
-export function fieldArmy(s,side){
+export function fieldArmy(s,side,force=0){
   const army={spear:0,horse:0,bow:0,engineer:0}
-  for(const u of s.units)if(u.side===side)army[u.type]+=u.hp
+  for(const u of s.units)if(u.side===side&&(u.force||0)===force)army[u.type]+=u.hp
   return army
 }
 export function fieldRules(b,target,team,army,formation,bonus,pact){
@@ -25,8 +25,8 @@ export function fieldRules(b,target,team,army,formation,bonus,pact){
 }
 // Calculate once from the opening positions and live troop counts for this turn.
 // Commanders provide grid tactics; only faction and troop bonuses come from formation.
-export function fieldRound(s){
-  const f=s.field,turn=s.round,army=fieldArmy(s,0),enemy=fieldArmy(s,1)
+export function fieldRound(s,force=0){
+  const f=force?s.aidField:s.field,turn=s.round,army=fieldArmy(s,0,force),enemy=fieldArmy(s,1)
   const formation=f.formation,enemyFormation=roundFormation(f.site,turn)
   const tactic=tacticAt(f.land,turn,army)
   const water=f.site.seal?towerOrder(s):f.site.weekly?weeklyTactic(f.site.weekly,turn,f.army,army,formation):

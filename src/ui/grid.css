@@ -356,3 +356,14 @@ header button#edit[hidden]{display:none}
  .stats{min-width:0}
  .team em{flex:none}
 }
+
+#g-forces:not([hidden]){display:flex;justify-content:center;align-items:center;align-self:center;gap:5px;width:min(96%,580px);padding:0 0 5px;font-size:13px;text-shadow:0 1px 2px #181512}
+#g-forces button{flex:1;min-height:44px;white-space:nowrap;font-size:clamp(11px,3.1vw,15px);padding:2px;background:#132729ed;color:#e2dcc8;border:1px solid #b49766;border-radius:5px}
+#g-forces button[aria-pressed=true]{background:linear-gradient(110deg,#195c50,#123431);box-shadow:inset 0 0 0 1px #fed388;border-color:#ffe1a0;color:#fff5d1}
+#g-forces b{color:#ffe39e}
+#g-forces em{font-style:normal;color:#ffbe9a;margin-left:4px;border-bottom:1px solid #db8350}
+.joint-ledger{display:grid;gap:8px;margin:10px 0}
+.joint-ledger>div{background:#1c332f;border-left:3px solid #ceac6d;padding:10px}
+.joint-ledger>div+div{border-color:#83d1be}
+#g-body .joint-ledger p{margin:5px 0}
+#g-body .joint-ledger .hint{color:#bdc8bb;font-size:13px}

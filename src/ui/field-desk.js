@@ -6,7 +6,11 @@ const phaseName={march:'行军',fight:'交战',return:'回营',done:'归营',pos
 export function fieldNote(r){
   const parts=[]
   if(r.guards)parts.push('同区驻防 · '+r.guards.slots.map(i=>i+1).join('、')+' 队支援 +'+r.guards.percent+'%')
-  if(r.aid)parts.push(title(r.aid)+' · '+r.aid.team[0].name+'率 '+r.aid.count+' 人增援 +'+r.aid.percent+'%（行粮 −'+r.aid.ration+'）')
+  if(r.grid?.relief){
+    const a=r.aid
+    parts.push(title(a)+' · '+a.team[0].name+'率 '+a.count+' 人'+(a.joinedRound?' · 第 '+a.joinedRound+' 回合会师':
+      r.outcome?' · 战斗结束前未赶到，原队归营，无战功':'增援 · 抵达后分队下令，合击出战'))
+  }else if(r.aid)parts.push(title(r.aid)+' · '+r.aid.team[0].name+'率 '+r.aid.count+' 人增援 +'+r.aid.percent+'%（行粮 −'+r.aid.ration+'）')
   return parts.length?'<p class="field-note">'+parts.join('<br>')+'</p>':''
 }
 export function fieldDesk(g,b,map,project,theatreBounds){
@@ -19,7 +23,7 @@ export function fieldDesk(g,b,map,project,theatreBounds){
       if(m.frontArrival&&now<m.arrive)p.fraction=Math.min(1,(now-m.start)/(m.frontArrival-m.start))
       result.push({m,...p,phase,until:phase==='march'||phase==='meet'?m.arrive:phase==='return'?m.end:m.battleEnd})
       if(m.aid){
-        const a=m.aid,move=now<a.arrive
+        const a=m.aid,move=(!m.grid||!m.outcome)&&now<a.arrive
         result.push({m:a,owner:m.start,phase:move?'aid':phase==='march'?'meet':phase,until:move?a.arrive:phase==='march'?m.arrive:phase==='return'?m.end:m.battleEnd,
           fraction:move?Math.max(0,(now-a.start)/(a.arrive-a.start)):phase==='return'?p.fraction:1})
       }
@@ -42,7 +46,7 @@ export function fieldDesk(g,b,map,project,theatreBounds){
       const link=post?'data-field-post="'+m.serial+'"':'data-field-view="'+(owner??m.start)+'"'
       const extra=m.kind==='aid'?'援 · ':post?'守 · ':''
       return `<div class="field-row" style="--flag:${ink(m)}">
-      <button ${link}><b>${title(m)} · ${extra}${b.targets[m.targetId].name}</b><small>${m.team?.[0]?.name||'城防军'} · ${b.formations[m.formation].name} · ${m.count} 人${m.percent?' · +'+m.percent+'%':''}</small></button>
+      <button ${link}><b>${title(m)} · ${extra}${b.targets[m.targetId].name}</b><small>${m.team?.[0]?.name||'城防军'} · ${b.formations[m.formation].name} · ${m.grid||m.kind==='aid'?m.player??m.count:m.count} 人${m.percent?' · +'+m.percent+'%':''}</small></button>
       <span data-clock="${tag(m)}">${status(row,now)}</span>
       ${post&&!m.recall?`<button data-field-recall="${m.serial}">撤防</button>`:!m.kind&&f.freeSlot()>=0&&f.canAid(m,now)?`<button data-field-aid="${m.start}">增援</button>`:''}</div>`
     }).join('')}

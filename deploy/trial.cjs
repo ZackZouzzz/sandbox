@@ -48,8 +48,9 @@ function valid(op,a){
     if(op==='journeyOrder'&&(!cmd||!Number.isSafeInteger(cmd.serial)))return false;
     if(!cmd||!Number.isSafeInteger(cmd.start)||!Number.isInteger(cmd.round)||cmd.round<1||cmd.round>8)return false;
     if(cmd.finish===true)return true;
-    return Array.isArray(cmd.slots)&&cmd.slots.length===7&&cmd.slots.every(Number.isInteger)&&
-      (cmd.id===null||idx(cmd.id))&&Number.isInteger(cmd.aim)&&typeof cmd.ultimate==='boolean';
+    const order=(o,first)=>o&&Array.isArray(o.slots)&&o.slots.length===7&&o.slots.every(Number.isInteger)&&
+      (o.id===null||Number.isInteger(o.id)&&o.id>=first&&o.id<first+3)&&Number.isInteger(o.aim)&&typeof o.ultimate==='boolean';
+    return order(cmd,0)&&(cmd.aid===undefined||op==='issueGrid'&&order(cmd.aid,14));
   }
   if(op==='deploy'||op==='startConvoy')return str(a[0])&&str(a[1])&&Number.isInteger(a[2])&&a[3]&&
     Object.keys(a[3]).length===4&&['spear','horse','engineer','bow'].every(k=>Number.isInteger(a[3][k])&&a[3][k]>=0)&&Array.isArray(a[4])&&a[4].every(idx);

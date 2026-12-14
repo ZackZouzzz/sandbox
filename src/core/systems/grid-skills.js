@@ -43,7 +43,7 @@ export function teamBonds(d){
   }))
 }
 export function bondAt(s,u){
-  const b=s.bonds[u.side].find(b=>b.active&&(!b.turns||s.round<=b.turns))
+  const b=s.bonds[u.force||u.side].find(b=>b.active&&(!b.turns||s.round<=b.turns))
   return b&&['guard','attack',u.type].includes(b.stat)?b:null
 }
 export function changeRage(u,n){
@@ -67,9 +67,9 @@ export function afterArts(s,casts){
   specials.sort((a,b)=>Number(a.kind==='supply')-Number(b.kind==='supply'))
   for(const c of specials){
     const u=s.units[c.id],{kind,scope}=artInfo(u)
-    const allies=s.units.filter(v=>v.side===u.side&&v.hp)
+    const allies=s.units.filter(v=>v.side===u.side&&v.force===u.force&&v.hp)
     const rows=allies.map(v=>Math.floor(v.slot/3))
-    const affected=scope==='hit'?s.units.filter(v=>v.hp&&v.side!==u.side&&c.zone.includes(v.slot)):
+    const affected=scope==='hit'?s.units.filter(v=>v.hp&&v.side!==u.side&&(v.force||0)===(c.targetForce||0)&&c.zone.includes(v.slot)):
       allies.filter(v=>scope==='army'||(scope==='lane'?u.slot%3===v.slot%3:
         Math.floor(v.slot/3)===(scope==='front'?Math.min(...rows):Math.max(...rows))))
     for(const v of affected){

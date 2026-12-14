@@ -1,3 +1,5 @@
+import {campaignState,campaignTrace} from '../src/core/systems/grid-campaign'
+import {Formation as G} from '../src/core/systems/grid'
 import {test,expect} from 'vitest'
 import {openGame,command,newWorld,worldCommand,advance,deliver} from '../src/core/server-game'
 
@@ -76,35 +78,102 @@ test('驻防抵达后同战区受益，撤防途中仍占用，回营后可调�
   g.reconcile(p.end);expect(g.field.busy(slot(0))).toBe('')
   expect(g.state.loadouts[0]).toEqual({formation:'crane',army})
 })
-test('首轮前增援，抵达前不能下令，支援只计一次并随主力归营',()=>{
+function orders(m:any,now:number){
+  const s=campaignState(m.grid,now)
+  const one=(force:number)=>{
+    const o=G.order(s,0,force)
+    return {...o,ultimate:!!o.ultimate,slots:s.units.slice(force*7,force*7+7).map((u:any)=>u.slot)}
+  }
+  return {start:m.start,round:s.round,...one(0),...(s.joinedRound?{aid:one(2)}:{})}
+}
+test('两队独立下令、换位和战损结算，敌军只行动一次，拒绝冒用主将或跳过援军',()=>{
   let g=start()
   attack(g,0,'hanzhong-woods')
   const lead=g.state.mission
-  const send=()=>command(g,'issueField',['aid','hanzhong-woods',1,'square',army,lead.start],dice,lead.arrive+500)
+  const send=()=>command(g,'issueField',['aid',lead.targetId,1,'crane',army,lead.start],dice,lead.arrive+500)
   expect(send()).toContain('增援')
-  expect(lead.grid.opening.field.bonus).toBeCloseTo(.30)
+  expect(lead.grid.opening.field.bonus).toBe(0)
   const food=g.state.wallet.food
   send();expect(g.state.wallet.food).toBe(food)
-  expect(finish(g,lead,lead.arrive-1)).toBe('')
-  g=openGame(g.state)
-  finish(g,lead,lead.arrive)
-  g.settleBattle(lead.arrive+4000)
-  expect(g.state.reports).toHaveLength(1)
+  const time=lead.aid.arrive,cmd:any=orders(lead,time)
+  expect(g.issueGrid(cmd,time-1)).toBe('')
+  expect(g.issueGrid({...cmd,aid:undefined},time)).toBe('')
+  expect(g.issueGrid({...cmd,aid:{...cmd.aid,id:cmd.id}},time)).toBe('')
+  expect(g.issueGrid({...cmd,aid:{...cmd.aid,slots:Array(7).fill(0)}},time)).toBe('')
+  expect(lead.rounds).toHaveLength(0)
+  for(const o of [cmd,cmd.aid])[o.slots[3],o.slots[5]]=[o.slots[5],o.slots[3]]
+  expect(g.issueGrid(cmd,time)).toBeTruthy()
+  expect(g.issueGrid(cmd,time)).toBe('')
+  const trace=campaignTrace(lead.grid)
+  expect(trace[0].snap.units[17].slot).toBe(cmd.aid.slots[3])
+  expect(trace[0].snap.units[3].slot).toBe(cmd.slots[3])
+  expect(trace[1].casts.map((c:any)=>c.id)).toEqual([cmd.id,expect.any(Number),cmd.aid.id])
+  expect(lead.aid.player).toBeLessThan(lead.aid.count)
+  g=openGame(JSON.parse(JSON.stringify(g.state)))
+  const m=g.state.mission
+  expect(JSON.stringify(campaignTrace(m.grid))).toBe(JSON.stringify(trace))
+  const turn=campaignState(m.grid,time+1)
+  expect(G.front(turn)).toBe(0)
+  expect(turn.rest[2]).toBe(cmd.aid.id-14)
+  expect(g.issueGrid({start:m.start,round:2,finish:true},time+2)).toBeTruthy()
+  g.settleBattle(m.end)
   const r=g.state.reports[0]
   expect(r.aid.slot).toBe(1)
-  expect(total(g.field.available())).toBe(10000-r.count+r.player)
+  expect(r.kills+r.aid.kills).toBe(r.opponent.troops-r.enemy)
+  for(const squad of [r,r.aid]){
+    expect(squad.kills).toBeGreaterThan(0)
+    expect(squad.awards).toHaveLength(3)
+    const c=squad.casualties
+    expect(c.light+c.heavy+c.dead).toBe(squad.count-squad.player)
+    expect(total(squad.playerUnits)).toBe(squad.player)
+  }
+  expect(total(g.field.available())).toBe(10000-r.count+r.player-r.aid.count+r.aid.player)
+  expect(g.state.wallet.troops).toBe(total(g.state.units))
   expect(g.field.busy(slot(1))).toBe('')
+  const saved=JSON.stringify(g.state)
+  expect(g.settleBattle(m.end+1000)).toBe('')
+  expect(JSON.stringify(g.state)).toBe(saved)
 })
-test('自动交战增援沿用随机序列，战斗已开始不改写结果',()=>{
+test('中途增援，抵达前的轮次原样回放，跨刷新托管时加入',()=>{
+  const g=start()
+  attack(g,0,'qishan-quarry')
+  const m=g.state.mission
+  expect(g.issueGrid(orders(m,m.arrive),m.arrive)).toBeTruthy()
+  const before=JSON.stringify(m.grid.frames)
+  expect(g.issueField('aid',m.targetId,1,'square',army,m.start,m.arrive+1)).toContain('增援')
+  expect(campaignState(m.grid,m.aid.arrive-1).units).toHaveLength(14)
+  expect(campaignState(m.grid,m.aid.arrive).units).toHaveLength(21)
+  const h=openGame(g.state)
+  h.settleBattle(m.end+1)
+  const r=h.state.reports[0],frames=campaignTrace(r.grid)
+  expect(JSON.stringify(r.grid.frames.filter((f:any)=>f.round===1))).toBe(before)
+  expect(frames.every((f:any)=>f.snap.units.length===(f.round===1?14:21))).toBe(true)
+  expect(r.aid.joinedRound).toBe(2)
+  expect(r.grid.timeout).toBe(true)
+})
+test('援军未到先结战，无援军战功或兵损',()=>{
+  const g=start()
+  attack(g,0,'bandits')
+  const m=g.state.mission
+  g.issueField('aid',m.targetId,1,'square',army,m.start,m.arrive)
+  finish(g,m,m.arrive+1)
+  g.settleBattle(m.end)
+  expect(m.aid.awards).toBeUndefined()
+  expect(m.aid.casualties).toBeUndefined()
+  expect(campaignState(m.grid,m.end+20000).units).toHaveLength(14)
+  expect(g.state.wallet.troops).toBe(10000-m.count+m.player)
+})
+test('自动行军增援转为九宫，已开战不改写结果',()=>{
   const g=start()
   g.deploy('hanzhong-woods','square',1800,t,dice,army,slot(0))
-  const m=g.state.mission,old=m.player
-  expect(g.issueField('aid',m.targetId,1,'square',army,m.start,m.arrive,dice)).toContain('关闭')
-  expect(g.issueField('aid',m.targetId,1,'square',army,m.start,t+1,dice)).toContain('增援')
-  expect(m.player).toBeGreaterThan(old)
-  expect(m.aid.percent).toBe(30)
+  const m=g.state.mission
+  expect(g.issueField('aid',m.targetId,1,'square',army,m.start,m.arrive)).toContain('关闭')
+  expect(g.issueField('aid',m.targetId,1,'square',army,m.start,t+1)).toContain('增援')
+  expect(m.outcome).toBeUndefined()
+  expect(m.grid.relief.units).toHaveLength(7)
   g.settleBattle(m.end)
   expect(g.state.reports[0].supportPlan).toBeUndefined()
+  expect(g.state.reports[0].aid.awards).toHaveLength(3)
 })
 test('天下讨寇可同时进攻两处，与主地图共享可用兵将和回营结算',()=>{
   const g=start(),s=g.state,w:any=newWorld(t,dice,2)

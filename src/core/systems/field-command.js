@@ -1,3 +1,4 @@
+import {attachRelief,campaignGrid} from './grid-campaign'
 import {acceptsGrid} from './grid-field'
 import {marchFood} from './mobilization'
 
@@ -57,13 +58,9 @@ export function fieldCommand(g,battle,complete){
   }
   const ground=id=>Object.hasOwn(s.territory,id)&&!!battle().targets[id]?.yield&&!battle().targets[id].archived
   const stationed=id=>posts().filter(p=>p.targetId===id&&!p.recall)
-  function aidRate(m,army,formation){
-    const b=battle(),size=b.total(army)
-    return Math.min(25,Math.floor(20*size/m.count)+5)+(b.formations[formation].beats===m.opponent.formation?5:0)
-  }
   const canAid=(m,now)=>!!(m&&m.supportPlan&&!m.aid&&
-    (m.grid?!m.outcome&&!m.rounds.length&&now<m.battleEnd-15000:now<m.arrive))
-  function issueField(kind,id,slot,formation,army,reference,now=g.clockNow(),random=Math.random){
+    (m.grid?!m.outcome&&now+Math.ceil(battle().targets[m.targetId].march*.65)<m.battleEnd:now<m.arrive))
+  function issueField(kind,id,slot,formation,army,reference,now=g.clockNow()){
     const b=battle(),target=b.targets[id]
     if(!b.large||!Object.hasOwn(b.targets,id)||!Number.isInteger(slot)||!['post','aid'].includes(kind))return ''
     const ids=g.expeditionTeams()[slot],reason=check(ids,army,formation)
@@ -82,20 +79,14 @@ export function fieldCommand(g,battle,complete){
     if(kind==='post'){
       p.percent=guardRate(count);s.posts.push(p)
     }else{
-      p.percent=aidRate(parent,army,formation)
       const m=parent,plan=m.supportPlan
-      if(m.grid)m.grid.opening.field.bonus+=p.percent/100
-      else{
-        // Keep every roll already made for this fight. Only extra rounds draw new values.
-        let cursor=0
-        const dice=()=>plan.rolls[cursor++]??random()
-        const updated=b.create(m.count,m.formation,id,m.start,dice,plan.bonus+p.percent/100,m.army,m.team,m.pact,plan.target)
-        Object.assign(m,updated)
+      if(!m.grid){
+        // Only an unengaged automatic march may be redirected into a joint grid.
+        const next=campaignGrid(b,id,plan.target,m.formation,m.army,m.team,m.start,plan.bonus,m.pact)
+        for(const k of Object.keys(m))if(!['slot','guards','ration','strength','crossing','order'].includes(k))delete m[k]
+        Object.assign(m,next)
       }
-      const delay=Math.max(0,p.arrive-m.arrive)
-      m.frontArrival=m.arrive
-      m.arrive+=delay
-      if(!m.grid){m.battleEnd+=delay;m.end+=delay}
+      attachRelief(m.grid,p)
       m.aid=p;delete m.supportPlan
     }
     s.wallet.food-=ration;remember(slot,formation,army)
@@ -121,14 +112,14 @@ export function fieldCommand(g,battle,complete){
     const stock=available()
     return busy(ids)||(battle().unitIds.some(k=>army[k]>stock[k])?'兵力已被其他队伍占用':'')
   }
-  function register(m,ids,target,bonus,guards,rolls,convoy){
+  function register(m,ids,target,bonus,guards,convoy){
     if(s.armyVersion!==2)return
     m.slot=slotFor(ids);remember(m.slot,m.formation,m.army)
     if(guards.percent)m.guards=guards
     if(m.slot>=0&&!convoy&&acceptsGrid(target)){
-      m.supportPlan=m.grid?{}:{bonus,target:{...target},rolls}
+      m.supportPlan=m.grid?{}:{bonus,target:{...target}}
     }
   }
-  return {attacks,unitsOut,available,busy,slotFor,freeSlot,remember,check,saveLoadout,coverage,ground,stationed,aidRate,
+  return {attacks,unitsOut,available,busy,slotFor,freeSlot,remember,check,saveLoadout,coverage,ground,stationed,
     canAid,issueField,recallPost,releasePosts,orderBlock,register}
 }
