@@ -55,7 +55,7 @@ test('锁定已派将领和兵种数量，拒绝重复攻击及绕过编制',()=
   expect(g.marchGrid('liangdao','square',army,[0,10,12],null,t)).toContain('在外')
   expect(g.marchGrid('liangdao','square',{...army,engineer:1010},slot(1),null,t)).toContain('占用')
   expect(g.saveExpeditionTeam(0,[])).toContain('归营')
-  expect(g.deploy('rival','wedge',800,t,dice)).toContain('三人编队')
+  expect(g.deploy).toBeUndefined()
   expect(g.field.attacks()).toHaveLength(1)
   expect(s.wallet.food).toBe(food)
 })
@@ -163,11 +163,11 @@ test('援军未到先结战，无援军战功或兵损',()=>{
   expect(campaignState(m.grid,m.end+20000).units).toHaveLength(14)
   expect(g.state.wallet.troops).toBe(10000-m.count+m.player)
 })
-test('自动行军增援转为九宫，已开战不改写结果',()=>{
+test('直接九宫行军增援，已开战不改写结果',()=>{
   const g=start()
-  g.deploy('hanzhong-woods','square',1800,t,dice,army,slot(0))
+  attack(g,0,'hanzhong-woods')
   const m=g.state.mission
-  expect(g.issueField('aid',m.targetId,1,'square',army,m.start,m.arrive)).toContain('关闭')
+  expect(g.issueField('aid',m.targetId,1,'square',army,m.start,m.battleEnd)).toContain('关闭')
   expect(g.issueField('aid',m.targetId,1,'square',army,m.start,t+1)).toContain('增援')
   expect(m.outcome).toBeUndefined()
   expect(m.grid.relief.units).toHaveLength(7)

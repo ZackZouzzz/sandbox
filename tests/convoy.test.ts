@@ -2,35 +2,38 @@ import {describe,expect,it} from 'vitest'
 import {initGame} from '../src/core/game.js'
 import {initBattle} from '../src/core/battle.js'
 initBattle()
-function seeded(seed:number){
-  return ()=>{let t=seed+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296}
-}
+const team=[1,2,3]
+const spear=(spear:number)=>({spear,horse:0,bow:0,engineer:0})
+const launch=(g:any,route:string,n:number,now=1000)=>g.startConvoy(route,'wedge',n,now,null,spear(n),team)
 function fixture(){
   let raw:string|null=null
   const io={read:()=>raw,write:(s:string)=>{raw=s}}
   const reload=()=>initGame(io,false)
   const game=reload()
-  Object.assign(game.state.wallet,{troops:32,food:100,wood:25,stone:10})
-  game.state.units.spear=32;game.state.levels.town=2;game.state.territory['hanzhong-woods']=1
+  Object.assign(game.state.wallet,{troops:6000,food:100,wood:25,stone:10})
+  game.state.owned=team;game.saveExpeditionTeam(0,team);game.state.units.spear=6000;game.state.levels.town=2;game.state.territory['hanzhong-woods']=1
   return {game,reload}
 }
 describe('蜀道运粮',()=>{
  it('出发门槛与普通任务共用出征槽，拒绝时不扣粮、不消耗事件',()=>{
    const {game:g}=fixture(),s=g.state;s.bridge='detour'
-   for(const n of [7,17])expect(g.startConvoy('valley','wedge',n)).toBe('')
-   s.levels.town=1;expect(g.startConvoy('valley','wedge',8)).toBe('');s.levels.town=2
-   delete s.territory['hanzhong-woods'];expect(g.startConvoy('valley','wedge',8)).toBe('');s.territory['hanzhong-woods']=1
-   s.wallet.food=39;expect(g.startConvoy('valley','wedge',8)).toBe('');s.wallet.food=40
-   expect(g.startConvoy('other','wedge',8)).toBe('')
-   expect(g.deploy('bandits','wedge',8)).toBeTruthy();expect(g.startConvoy('valley','wedge',8)).toBe('')
-   expect(s.wallet.food).toBe(40);expect(s.convoyTrips).toBe(0);expect(s.bridge).toBe('detour')
+   for(const n of [799,1601])expect(launch(g,'valley',n)).toBe('')
+   s.levels.town=1;expect(launch(g,'valley',800)).toBe('');s.levels.town=2
+   delete s.territory['hanzhong-woods'];expect(launch(g,'valley',800)).toBe('');s.territory['hanzhong-woods']=1
+   s.wallet.food=39;expect(launch(g,'valley',800)).toBe('');s.wallet.food=40
+   expect(launch(g,'other',800)).toBe('')
+   expect(g.marchGrid('bandits','wedge',spear(800),team,null,1)).toBeTruthy();expect(launch(g,'valley',800)).toBe('')
+   expect(s.wallet.food).toBe(20);expect(s.convoyTrips).toBe(0);expect(s.bridge).toBe('detour')
  })
- it.each([[1,'loss',20],[2,'draw',30],[3,'win',40]] as const)('短岭种子 %i 的 %s 返粮、伤亡及读档结算', (seed,outcome,refund)=>{
-   const {game:g,reload}=fixture();g.startConvoy('ridge','wedge',12,1000,seeded(seed))
-   const m=g.state.mission;expect(m.outcome).toBe(outcome);expect(g.state.wallet.food).toBe(60)
+ it.each([[800,'loss',20],[1200,'loss',20],[1600,'win',40]] as const)('短岭 %i 人的 %s 返粮、伤亡及读档结算', (n,outcome,refund)=>{
+   const {game:g,reload}=fixture();launch(g,'ridge',n)
+   const m=g.state.mission
+   expect(m.convoy.refund).toBeUndefined()
+   g.issueGrid({start:m.start,round:1,finish:true},m.arrive)
+   expect(m.outcome).toBe(outcome);expect(g.state.wallet.food).toBe(60)
    const resumed=reload();expect(resumed.startConvoy('valley','wedge',8)).toBe('')
    expect(resumed.settleBattle(m.end-1)).toBe('');resumed.settleBattle(m.end)
-   const s=resumed.state;expect(s.wallet).toMatchObject({food:60+refund,wood:25+(outcome==='win'?30:0),stone:10+(outcome==='win'?20:0),troops:32-12+m.player})
+   const s=resumed.state;expect(s.wallet).toMatchObject({food:60+refund,wood:25+(outcome==='win'?300:0),stone:10+(outcome==='win'?200:0),troops:6000-n+m.player})
    expect(s.bridge).toBe(outcome==='win'?'pending':'quiet')
    expect(s.campaign).toEqual({});expect(s.territory).toEqual({'hanzhong-woods':1})
    expect(reload().settleBattle(m.end+1)).toBe('');expect(reload().state.reports).toHaveLength(1)
@@ -40,10 +43,10 @@ describe('蜀道运粮',()=>{
    expect(g.chooseBridge('repair')).toBe('');if(choice==='repair')g.state.wallet.wood=25
    expect(g.chooseBridge(choice)).toBeTruthy();expect(g.state.wallet.wood).toBe(0);expect(g.chooseBridge(choice)).toBe('')
    const saved=reload();saved.state.regionChoices.west='roads'
-   saved.startConvoy('ridge','wedge',16,1000,seeded(3));saved.settleBattle(saved.state.mission.end)
-   expect(saved.state.bridge).toBe(choice);saved.startConvoy('valley','wedge',8,50000,seeded(3))
-   const m=saved.state.mission;expect(m.arrive-m.start).toBe(Math.round(march*.7));expect(m.opponent.troops).toBe(troops);expect(m.convoy.id).toBe('shudao-2')
+   launch(saved,'ridge',1600,1000);saved.settleBattle(saved.state.mission.end)
+   expect(saved.state.bridge).toBe(choice);launch(saved,'valley',800,50000)
+   const m=saved.state.mission;expect(m.arrive-m.start).toBe(Math.round(march*.7));expect(m.opponent.troops).toBe(troops*100);expect(m.convoy.id).toBe('shudao-2')
    expect(reload().state.bridge).toBe('spent');saved.settleBattle(m.end)
-   saved.startConvoy('valley','wedge',8,90000,seeded(3));expect(saved.state.mission.arrive-90000).toBe(12600);expect(saved.state.mission.opponent.troops).toBe(8)
+   launch(saved,'valley',800,90000);expect(saved.state.mission.arrive-90000).toBe(12600);expect(saved.state.mission.opponent.troops).toBe(800)
  })
 })

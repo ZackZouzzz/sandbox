@@ -27,7 +27,7 @@ test('三将共用统兵曲线，万人野战与小队演武独立',()=>{
   expect(b.targets.huochuan.troops).toBe(11000)
   expect(createPractice(b).ready()).toBe(true)
   expect(createRematch(b,null,'huochuan').a.count).toBe(12100)
-  expect((openGame(null) as any).commandLimit(ids)).toBe(64)
+  expect((openGame(null) as any).commandLimit(ids)).toBe(3000)
 })
 test('精确扣费，串行离线训练、容量预留、改编，无负数或超额',()=>{
   let g=game()
@@ -54,7 +54,7 @@ test('全新角色完成速训首战与伤兵回营，无重复发奖',()=>{
   let now=t
   for(let i=0;i<15&&!s.reports.length;i++){
     const step=g.guideStep(now)
-    if(step.waiting){now=s.mission?.end||s.jobs.camp.end;g.settleBattle(now)}
+    if(step.waiting||step.code==='resume'){now=s.mission?.end||s.jobs.camp.end;g.settleBattle(now)}
     else expect(g.guideAct(step.code,now,roll)).toBeTruthy()
   }
   const r=s.reports[0]
@@ -66,18 +66,28 @@ test('全新角色完成速训首战与伤兵回营，无重复发奖',()=>{
   expect(sum(s.units)).toBe(1000)
   expect(s.wallet.troops).toBe(1000)
 })
+test('新档只开放万人军制和九宫军令，旧指令不能扣兵或创建任务',()=>{
+  const g:any=openGame(null),before=JSON.stringify(g.state)
+  expect(g.state.armyVersion).toBe(2)
+  for(const op of ['mobilize','deploy','weeklyFight']){
+    expect(g[op]).toBeUndefined()
+    expect(()=>command(g,op,[],roll,t)).toThrow('未知指令')
+  }
+  expect(g.marchGrid('bandits','square',{spear:8,horse:0,bow:0,engineer:0},[],null,t)).toBe('')
+  expect(JSON.stringify(g.state)).toBe(before)
+})
 test('旧军制行军先归营，历史数据保留，在训与存量只换算一次',()=>{
-  const old:any=openGame(null),s=old.state
-  Object.assign(s,{owned:ids,units:{spear:12,bow:0,horse:0,engineer:0},territory:{'chengdu-fields':t}})
+  const s:any=openGame(null).state
+  Object.assign(s,{armyVersion:1,owned:ids,units:{spear:12,bow:0,horse:0,engineer:0},territory:{'chengdu-fields':t}})
   s.wallet.troops=12
-  old.work('camp',t,'bow')
-  old.deploy('bandits','wedge',12,t,roll,s.units,ids)
-  expect(old.mobilize()).toBe('')
+  s.jobs.camp={unit:'bow',amount:6,end:t+50000}
+  s.mission=initBattle(false).create(12,'wedge','bandits',t,roll,0,s.units)
+  const old:any=openGame(s)
+  expect(old.state.armyVersion).toBe(1)
   old.settleBattle(s.mission.end)
-  const archived=structuredClone(s.reports),before=s.wallet.troops
-  expect(old.mobilize()).toBeTruthy()
-  expect(old.mobilize()).toBe('')
-  const g:any=openGame(s)
+  const archived=structuredClone(old.state.reports),before=archived[0].player
+  const g:any=openGame(old.state)
+  expect(g.state.armyVersion).toBe(2)
   expect(g.state.reports).toEqual(archived)
   expect(g.state.owned).toEqual(ids)
   expect(g.state.territory).toEqual({'chengdu-fields':t})
@@ -116,10 +126,10 @@ test('满编三将九宫，领兵和亲卫逐将守恒，行粮及重伤补征�
   while(g.state.jobs.camp)g.work('camp',g.state.jobs.camp.end)
   expect(g.state.units).toEqual(s.units)
 })
-test('多人世界军制隔离，归营扣兵与伤兵守恒',()=>{
+test('多人世界统一军制，归营扣兵与伤兵守恒',()=>{
   const w:any=newWorld(t,roll,2),g=game(),s=g.state
   expect(w.nodes.map((n:any)=>n.hp)).toEqual([800,2000,5500,800,5500,12000,2000,12000,40000])
-  expect((newWorld(t,roll) as any).nodes[0].hp).toBe(6)
+  expect((newWorld(t,roll) as any).nodes[0].hp).toBe(800)
   s.units={spear:700,bow:400,horse:700,engineer:200};s.wallet.troops=2000
   const n=w.nodes[0]
   expect(worldCommand(w,'a',g,'wildDispatch',[n.id,n.generation,s.units,'wedge',ids,'attack',null,'grid'],t,roll)).toContain('出发')

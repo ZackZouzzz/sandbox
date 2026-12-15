@@ -62,16 +62,16 @@ export async function attachCloud(game) {
     clockOffset=data.serverTime-Date.now();revision=data.revision;game.cloudRevision=revision;
     return data.message;
   };
-  apply(await request({op:'start',armyVersion:2}));
+  apply(await request({op:'start'}));
   game.wildView=async(army,opponent)=>{const data=await request({op:'wildView',args:[army,opponent]});apply(data);return data.world;};
   game.shudaoSnapshot=()=>request({op:'shudao'});
   game.setRoleKey=async(op,key)=>apply(await request({op,key,role:game.cloudIdentity.id,revision}));
   game.cloud=true;game.clockNow=()=>Date.now()+clockOffset;game.restore=()=>false;
   game.sync=async()=>apply(await request({op:'sync'}));
-  for(const op of ['saveLoadout','issueField','defendPost','recallPost','mobilize','heal','enqueue','retrain','refill','startJourney','journeyOrder','wearRelic','marchGrid','issueGrid','choosePreparationTeam','saveExpeditionTeam','resolveNews','weeklyGrid','weeklyOrder','weeklyFight','wildInvite','wildJoin','wildLocate','wildCancel','crossingOrder','savePreparation','adjustPreparation','confirmPreparation','collectPreparation','trainPreparation','wildDispatch','wildScout','wildTrade','draw','exchange','work','deploy','startConvoy','chooseBridge','collectSupply','upgrade','develop','station','frontPreference','guideAct','finishGuide','showRecovery','claimExpedition','chooseRegionPact']){
+  for(const op of ['saveLoadout','issueField','defendPost','recallPost','heal','enqueue','retrain','refill','startJourney','journeyOrder','wearRelic','marchGrid','issueGrid','choosePreparationTeam','saveExpeditionTeam','resolveNews','weeklyGrid','weeklyOrder','wildInvite','wildJoin','wildLocate','wildCancel','crossingOrder','savePreparation','adjustPreparation','confirmPreparation','collectPreparation','trainPreparation','wildDispatch','wildScout','wildTrade','draw','exchange','work','startConvoy','chooseBridge','collectSupply','upgrade','develop','station','frontPreference','guideAct','finishGuide','showRecovery','claimExpedition','chooseRegionPact']){
     game[op]=(...args)=>{
       if(op==='work')args=[args[0],args[2]||'spear'];
-      if(op==='deploy'||op==='startConvoy')args=[args[0],args[1],args[2],args[5],args[6],...(args[7]?[args[7]]:[])];
+      if(op==='startConvoy')args=[args[0],args[1],args[2],args[5],args[6],...(args[7]?[args[7]]:[])];
       if(op==='collectSupply')args=[];
       const hex=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
       const id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');

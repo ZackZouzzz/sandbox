@@ -8,7 +8,7 @@ export function mobilizationPanel(g,b,media,pane){
   let amount=null,source=''
   const btn=(op,label,disabled=false,alt=true)=>`<button class="btn ${alt?'secondary':''}" data-muster="${op}" ${disabled?'disabled':''}>${label}</button>`
   function notice(){
-    if(!b.large)return `<section class="section"><h2 class="section-title">新军制 · 三将统兵</h2><p>每将可领 1,000 至 5,000 人。旧兵与在训人数 ×100，库存粮木石 ×10。保留武将、领地和战报。切换后使用新版多人战场，无法撤回。</p>${btn('mobilize',s.mission||s.hunt?.active?'归营后可切换':'启用万人军制',!!(s.mission||s.hunt?.active))}</section>`
+    if(!b.large)return '<p>旧部归营结算后自动启用万人军制。</p>'
     const wounded=b.total(s.ward.heavy)+s.ward.light.reduce((n,j)=>n+b.total(j.army),0)
     return btn('camp','军营 · 征兵与医馆　'+s.wallet.troops+' / '+g.troopCap()+(wounded?'　伤兵 '+wounded:''))
   }
@@ -52,12 +52,6 @@ export function mobilizationPanel(g,b,media,pane){
     }
   }
   async function act(op,k){
-    if(op==='mobilize'){
-      if(!confirm('确认永久切换新军制？旧版客户端无法使用新军制，请在新版网页游玩。'))return ''
-      const message=await g.mobilize()
-      if(g.state.armyVersion===2)location.reload()
-      return message
-    }
     if(op==='heal')return g.heal()
     if(op==='refill')return g.refill()
     if(op==='collect')return s.jobs.camp&&g.clockNow()>=s.jobs.camp.end?g.work('camp',g.clockNow(),s.jobs.camp.unit||'spear'):''

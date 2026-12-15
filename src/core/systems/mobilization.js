@@ -14,6 +14,10 @@ export function musterTargets(targets,divide){
   for(const [id,t] of Object.entries(targets)){
     const troops=fixed[id]||(t.level?(t.elite?elite:ordinary)[t.level-1]:t.troops*100)
     const site={...t,troops,loot:scaled(t.loot||{}),suggested:t.level?advice[t.level-1]:Math.ceil(troops*1.25)}
+    if(t.road){
+      site.scale=100
+      site.tip=t.tip.replace(/(\d+)( ?)(名|工兵|长矛兵|人|弓兵|骑|石|木|粮)/g,(_,n,gap,unit)=>n*(['石','木','粮'].includes(unit)?10:100)+gap+unit)
+    }
     if(t.defenders)site.defenders=divide(t.defenders,troops)
     if(t.yield)site.yield=t.yield*10
     targets[id]=site
@@ -27,7 +31,7 @@ export function trainSpec(level,unit,bonus,n){
     seconds:Math.ceil(amount*6*weight/speed)}
 }
 export function convertSave(s){
-  if(s.armyVersion===2||s.mission||s.hunt?.active)return false
+  if(s.armyVersion===2||s.mission||s.wings?.length||s.hunt?.active)return false
   s.armyVersion=2
   s.wallet=scaled(s.wallet)
   s.wallet.troops*=100

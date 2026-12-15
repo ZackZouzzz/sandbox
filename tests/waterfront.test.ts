@@ -37,13 +37,13 @@ it('江东轻舟限载和弓手双门槛，接舷在第二回合结算',()=>{
   expect(roadPreview(site,v,[],'square')).toContain('额外收回 30 木')
 })
 it('旧剑阁军令不占新战区，破关与每日双路线互斥，刷新只结算一次',()=>{
-  const g=openGame(null),s=g.state,v=army(20,5,8,10);s.owned=[1,2];s.units=v;s.wallet.troops=43;s.levels.town=2
-  const send=(game:any,id:string,t:number)=>command(game,'deploy',[id,'square',troops(game.state.units),{...game.state.units},[1,2]],()=>.4,t)
+  const g=openGame(null),s=g.state,v=army(2000,500,800,1000);s.owned=[1,2,3];g.saveExpeditionTeam(0,s.owned);for(const i of s.owned)s.heroProgress[i]={level:5};s.units=v;s.wallet.troops=4300;s.levels.town=2
+  const send=(game:any,id:string,t:number)=>game.marchGrid(id,'square',{...game.state.units},s.owned,null,t)
   s.campaign.jiange=true;s.roadDay=Math.floor((clock+28800000)/86400000);delete s.waterDays
   const migrated=openGame(JSON.parse(JSON.stringify(s)))
   expect(send(migrated,'ford-bridge',clock)).toBe('');expect(send(migrated,'river-cargo',clock)).toBe('')
   migrated.state.campaign.xiangyang=true;migrated.state.campaign.hefei=true
-  send(migrated,'ford-bridge',clock);expect(send(migrated,'river-cargo',clock)).toBe('')
+  send(migrated,'ford-bridge',clock);expect(send(migrated,'river-cargo',clock)).toContain('在外')
   const restored=openGame(JSON.parse(JSON.stringify(migrated.state))),end=restored.state.mission.end
   restored.settleBattle(end);expect(roadResult(restored.state.reports[0])).toContain('架桥突击')
   expect(send(restored,'ford-hold',end)).toBe('')

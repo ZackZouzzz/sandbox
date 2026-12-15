@@ -234,17 +234,17 @@ export function initBattleView() {
         return '<article data-plan="'+name+'" class="'+(active?'editing':'')+'"><header>方案 '+name+'</header>'+
           (r.error?'<p>'+r.error+'</p>':'<strong>'+r.losses+'</strong><p>'+r.range+'</p><small>'+r.officers+' · '+r.units+'</small><p>'+r.reason+'</p><p class="strategy-compare">'+r.bondText+'</p>')+
           '<button id="edit-plan-'+name+'" class="btn secondary" data-battle="compare-slot" data-choice="'+i+'" aria-pressed="'+active+'">'+(active?'正在编辑 ':'编辑方案 ')+name+'</button>'+
-          '<button class="btn secondary" data-comparison-trial="'+i+'" '+(r.error?'disabled':'')+'>演武试打 '+name+'</button></article>';
+          '<button class="btn secondary" data-comparison-trial="'+i+'" '+(r.error?'disabled':'')+'>回看推演 '+name+'</button></article>';
       }).join('')+'</div><p class="hint">'+comparisonNote+'</p>'+button('收起对比','compare-close');
   }
-  function openComparisonTrial(source){
+  function openComparisonTrial(source,view){
     if(comparison.key!==comparisonKey())return;
     const rows=compareReview().rows,i=Number(source.dataset.comparisonTrial);
-    if(rows[i]?.report)globalThis.SanguoBattleDetail.show(rows[i].report,false,source,null,0,rows[1-i]?.report);
+    if(rows[i]?.report)view(rows[i].report);
   }
   function canDeploy() {
     const roster=army();
-    if(teamIds().length!==3||b.total(roster)>g.commandLimit(teamIds()))return false;
+    if(!b.large||teamIds().length!==3||b.total(roster)>g.commandLimit(teamIds()))return false;
     if(b.large&&!selectedRoute()&&g.marchFood(b.total(roster),plannedTarget())>state.wallet.food)return false;
     if(plannedTarget()?.road==='relief'&&!teamIds().length)return false;
     if(selectedRoute() && (!g.convoyUnlocked()||state.wallet.food<freight.deposit||b.total(roster)<freight.min||b.total(roster)>freight.max))return false;
@@ -379,7 +379,7 @@ export function initBattleView() {
   function gridOffer(){
     if(siege())return '';
     const site=plannedTarget();
-    if(selectedRoute()||!acceptsGrid(site))return '';
+    if(!acceptsGrid(site))return '';
     if(!canDeploy())return '<p class="hint">九宫出征需要一支三人出征队和至少 '+MIN_TROOPS+' 名士兵，须满足目标出征条件。</p>';
     const party=teamIds().map(g.commandProfile);
     const m=campaignGrid(b,currentTarget(),orderedTarget(site,order),formation,army(),party,0,campaignBonus(),g.regionalPact(site.region));
@@ -388,8 +388,7 @@ export function initBattleView() {
     const ground=unitIds.filter(k=>m.army[k]&&mod.multipliers[0][k].tags.length).map(k=>unitTypes[k].name+' '+mod.multipliers[0][k].tags.join('、')).join('；');
     return '<details class="grid-plan"><summary>九宫出征 · 亲自指挥</summary><p><strong>'+site.name+' · '+m.count+' 人</strong><br>'+guards+
       '</p><p class="hint">'+mod.label+(mod.event?' · '+mod.event.crew:'')+(site.scouting?'<br>'+site.scouting:'')+(ground?'<br>'+ground:'')+
-      '</p><p class="hint">亲卫从现兵中分出，余兵独立成队。抵达后可换位、逐轮下令或托管，5 分钟后自动打完。实际扣兵，归营结算。上方风险与同敌推演按原自动战斗估算。</p>'+
-      button('确认九宫出征','grid-march',{main:true})+'</details>';
+      '</p><p class="hint">亲卫从现兵中分出，余兵独立成队。抵达后可换位、逐轮下令或托管，5 分钟后自动打完。实际扣兵，归营结算。</p></details>';
   }
   function muster() {
     const roster = army();
@@ -401,7 +400,7 @@ export function initBattleView() {
     ).join('')+'</div><div class="muster-shortcuts">'+button('一键最优配兵','suggest')+button('一键补满兵力','fill')+
     '</div><p class="hint">最优配兵按当前阵型和武将试算开局，补满则优先沿用现有配兵。</p></section>'+
     '<section class="muster-card"><h2 class="section-title">出征队伍 <small>可领 '+g.commandLimit(teamIds())+' 人</small></h2>'+teamControls()+bondPanel(teamIds().map(g.commandProfile),roster)+
-      '<details class="commander-details"><summary>查看武将技能与阵营</summary><p class="hint" id="commander-hint">'+commanderHint()+'</p></details><div id="field-actions">'+fieldControls()+'</div><button id="deploy-army" '+(siege()?'hidden ':'')+'class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>'+(selectedRoute()?'押粮 40 · 确认发车':comparison.key===comparisonKey()?'以方案 '+(comparison.slot?'B':'A')+' 出征':'派队出征')+'</button><div id="grid-offer">'+gridOffer()+'</div></section>';
+      '<details class="commander-details"><summary>查看武将技能与阵营</summary><p class="hint" id="commander-hint">'+commanderHint()+'</p></details><div id="field-actions">'+fieldControls()+'</div><button id="deploy-army" '+(siege()?'hidden ':'')+'class="btn" data-battle="grid-march" '+(canDeploy()?'':'disabled')+'>'+(selectedRoute()?'九宫护运 · 押粮 40':comparison.key===comparisonKey()?'以方案 '+(comparison.slot?'B':'A')+' 九宫出征':'确认九宫出征')+'</button><div id="grid-offer">'+gridOffer()+'</div></section>';
   }
   function setup(now) {
     if (mapMode==='world' && !region) return overview(now);
@@ -430,7 +429,7 @@ export function initBattleView() {
       (target.road?'<p class="hint">'+target.tip+' 基础去程 '+target.march/1000+' 秒。</p><p id="road-preview">'+dutyPreview(target)+'</p>'+(waterSites[chosen]?button('按战法配兵','water-lineup'):''):'')+
       (chosen===convoySite?convoyStation(g,b,media,routeId):'')+
       (route&&state.wallet.food<freight.deposit?'<p class="hint">粮草不足，尚缺 '+(freight.deposit-state.wallet.food)+' 粮。</p><button class="btn secondary" data-route="farm">前往农田</button>':'')+
-      '<p class="desc">'+(route?'护卫在途中遇敌，归营后交割粮草。':target.campaign?'首次告捷获战利品及永久全军攻击 +5%。':target.land?'首次取胜即可占领，后续仍可出征获取战利品。':'选择目标、阵型和参战兵力，队伍抵达后自动交战。')+'</p>'+
+      '<p class="desc">'+(route?'护卫在途中遇敌，归营后交割粮草。':target.campaign?'首次告捷获战利品及永久全军攻击 +5%。':target.land?'首次取胜即可占领，后续仍可出征获取战利品。':'选择三将队伍、阵型与兵力，抵达后进入九宫战场，可亲自下令或托管。')+'</p>'+
       '<div class="section"><h2 class="section-title">出征目标</h2>'+destination+(target.suggested?'<p class="hint">建议带兵 '+target.suggested+' 人'+(target.elite?' · 精锐守军，优先针对其战法':'')+'</p>':'')+'<p class="hint">敌军 '+rosterText(b.defendingArmy(target))+' · '+formations[target.formation].name+'</p>'+(target.road?'':'<p class="hint">胜利掉落 '+lootText(b.victoryLoot(target,g.regionalPact(target.region)))+'</p>')+'</div>'+
       (target.terrain||target.scouting?'<section id="guard-scout" class="scout-panel" aria-label="守军情报">'+scout(target)+'</section>':'')+
       (target.yield?'<p class="hint">占领后每 '+g.supplyPeriod(target.level)/1000+' 秒产出 '+g.resources[target.land][0]+' +'+g.supplyYield(target)+'</p>':'')+
@@ -535,7 +534,7 @@ export function initBattleView() {
   function redActions(report){
     const scenario=encounterFor(report);if(!scenario)return '';
     const hasCharge=specialRound(report);
-    return (hasCharge?button('回看'+scenario.skill,'red-watch'):'')+button('换兵换阵再战','red-lab')+(scenario.id==='huochuan'&&report.army?prepareButton(report.formation,report.army,report.team):'');
+    return (hasCharge?button('回看'+scenario.skill,'red-watch'):'')+(scenario.id==='huochuan'&&report.army?prepareButton(report.formation,report.army,report.team):'');
   }
   function roundPills(report,active) {
     return '<nav class="round-pills" aria-label="战报回合">'+[null,...report.rounds].map((frame,index)=>{
@@ -592,7 +591,7 @@ export function initBattleView() {
       button('保存本队阵型与配兵','save-loadout',{disabled:!!reason})+
       (post?'<p class="field-note">已驻防 '+existing+'/2 队。首次驻防抵达 60 秒后来敌，可提前迎敌，守城有实际兵损。同战区新出征获攻击加成，每队 4%～10%，合计至多 20%。撤防后归还兵力。</p>'+
         button((existing?'增驻':'驻防')+targets[id].name+' · 行粮 '+cost,'post',{disabled:!!locked||existing>=2}):'')+
-      (canAid?'<p class="field-note">'+(m.grid?'':'本场将转为九宫指挥。')+'援军约 '+Math.ceil(targets[id].march*.65/1000)+' 秒抵达。两队各自布阵下令，分计战功和伤亡。会师首轮敌军先攻援军，之后轮换。提前结束则援军不参战。</p>'+
+      (canAid?'<p class="field-note">援军约 '+Math.ceil(targets[id].march*.65/1000)+' 秒抵达。两队各自布阵下令，分计战功和伤亡。会师首轮敌军先攻援军，之后轮换。提前结束则援军不参战。</p>'+
         '<button class="btn" data-battle="aid" data-choice="'+m.start+'" '+(locked?'disabled':'')+'>确认增援队伍 '+(m.slot+1)+' · 行粮 '+cost+'</button>':
         m?.defense?'<p class="hint">已有援军在途或战场已满，请查看守城战况。</p>':m?'<p class="hint">此处已派兵，请改选目标或查看正在进行的战斗。</p>':'');
   }
@@ -638,7 +637,6 @@ export function initBattleView() {
   function openDetail(source) {
     const opened=replay;
     if (opened) opened.playAt=null;
-    if(source.dataset.battle==='red-lab'&&opened){globalThis.SanguoBattleDetail.openRedLab(opened.report,source);return;}
     const active=opened?.report||focusBattle();
     globalThis.SanguoBattleDetail.show(active,!opened,source,(round,finished)=>{
       if (opened&&replay===opened) {
@@ -685,16 +683,10 @@ export function initBattleView() {
     if (action==='pact') return g.chooseRegionPact(region,choice);
     if (action==='expedition') return g.claimExpedition(choice);
     if(action==='grid-march'){
-      if(!canDeploy()||selectedRoute()||!acceptsGrid(plannedTarget()))return '请核对出征条件';
-      const msg=await g.marchGrid(currentTarget(),formation,army(),teamIds(),plannedTarget().veteran==='sanying'?order:null);
-      if(state.mission?.targetId===currentTarget()){watching=state.mission.start;selectedArmy=null;comparison.clear();}
-      return msg||'出征条件已变化，请重新配队';
-    }
-    if (action==='deploy') {
-      if(!canDeploy())return '请核对出征队伍、兵量和敌情';
+      if(!canDeploy()||!acceptsGrid(plannedTarget()))return '请核对出征条件';
       const roster=army();
-      const args=[formation,b.total(roster),b.large?g.clockNow():now,Math.random,roster,teamIds()];
-      const message=selectedRoute()?await g.startConvoy(routeId,...args):await g.deploy(currentTarget(),...args,...(plannedTarget().veteran==='sanying'?[order]:[]));
+      const message=selectedRoute()?await g.startConvoy(routeId,formation,b.total(roster),g.clockNow(),Math.random,roster,teamIds()):
+        await g.marchGrid(currentTarget(),formation,roster,teamIds(),plannedTarget().veteran==='sanying'?order:null);
       if(state.mission?.targetId===currentTarget()){watching=state.mission.start;selectedArmy=null;comparison.clear();}
       return message;
     }

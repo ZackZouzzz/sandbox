@@ -30,17 +30,7 @@ export function weeklyState(state,now){
   return {...run,ends:start+7*dayMs,available,entries,cleared:entries.filter(s=>s.record?.won).length};
 }
 const loss=r=>r.count-r.player;
-function dice(seed){
-  return ()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
-}
-function fight(b,stage,start,army,formation,officers){
-  const seed=Math.floor(start/dayMs)*101+stages.findIndex(row=>row.id===stage.id)*37+581;
-  const target={id:stage.id,name:stage.name,enemy:stage.enemy,formation:stage.formation,region:'east',march:0,
-    weekly:stage.id,defenders:stage.defenders,troops:b.total(stage.defenders),loot:{},practice:true};
-  const report=b.create(weeklyTroops,formation,stage.id,start,dice(seed),0,army,officers,null,target);
-  return {...report,practice:{...target,kind:'江东周战役'},weekly:stage.id};
-}
-function* advice(g,b,stage,start,report,simulate){
+function* advice(g,b,report,simulate){
   const {army,formation,team}=report;
   const options={武将:[],兵种:[],阵型:[]};
   for(const id of g.state.owned){
@@ -64,7 +54,7 @@ function* advice(g,b,stage,start,report,simulate){
   for(const [kind,candidates] of Object.entries(options)){
     let best=null;
     for(const option of candidates){
-      const trial=simulate?simulate(option):fight(b,stage,start,option.army,option.formation,option.team);
+      const trial=simulate(option);
       if(simulate)yield null;
       const saved=loss(report)-loss(trial);
       if(saved>0&&rank[trial.outcome]>=rank[report.outcome]&&(!best||saved>best.saved)){
@@ -77,21 +67,16 @@ function* advice(g,b,stage,start,report,simulate){
     yield best||{kind,label:candidates.length?'本次试算未找到更低战损':'当前没有可替换选项'};
   }
 }
-export function runWeekly(g,b,id,formation,army,team,now,grid=false){
+export function runWeekly(g,b,id,formation,army,team,now){
   const week=weeklyState(g.state,now),stage=week.entries.find(s=>s.id===id);
-  if(week.battle||!stage?.open||!Object.hasOwn(b.formations,formation)||!Array.isArray(team)||team.length<(grid?3:1)||team.length>3||
+  if(week.battle||!stage?.open||!Object.hasOwn(b.formations,formation)||!Array.isArray(team)||team.length!==3||
     new Set(team).size!==team.length||team.some(h=>!g.state.owned.includes(h))||g.commandLimit(team)<weeklyTroops||
     !army||Object.keys(army).length!==b.unitIds.length||!b.unitIds.every(k=>Number.isInteger(army[k])&&army[k]>=0)||b.total(army)!==weeklyTroops)return null;
-  if(grid){
-    const battle=beginGrid(b,stage,army,formation,team.map(g.commandProfile),now);
-    battle.battleEnd=week.ends;
-    battle.end=week.ends;
-    g.state.eastWeekly={start:week.start,stages:week.stages,battle};
-    return {battle};
-  }
-  const report=fight(b,stage,week.start,army,formation,team.map(g.commandProfile));
-  report.advice=Array.from(advice(g,b,stage,week.start,report));
-  return archive(g,week,stage,report);
+  const battle=beginGrid(b,stage,army,formation,team.map(g.commandProfile),now);
+  battle.battleEnd=week.ends;
+  battle.end=week.ends;
+  g.state.eastWeekly={start:week.start,stages:week.stages,battle};
+  return {battle};
 }
 function archive(g,week,stage,report){
   const id=stage.id;
@@ -131,10 +116,10 @@ export function* gridAdvice(g,b,stage,last){
   }
   const baseline=simulate({...last,team:last.team.map(h=>g.commandProfile(h.index))});
   yield {baseline:loss(baseline)};
-  yield* advice(g,b,stage,0,baseline,simulate);
+  yield* advice(g,b,baseline,simulate);
 }
 export function weeklyDraft(g,b,record){
-  if(record)return {formation:record.last.formation,army:{...record.last.army},team:record.last.team.map(h=>h.index)};
+  if(record)return {formation:record.last.formation,army:{...record.last.army},team:[...new Set([...record.last.team.map(h=>h.index),...g.state.owned])].slice(0,3)};
   const team=g.state.owned.slice(0,3),army={spear:18,horse:10,engineer:10,bow:10};
   return {formation:'wedge',army,team};
 }

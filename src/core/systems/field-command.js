@@ -1,4 +1,4 @@
-import {attachRelief,campaignGrid} from './grid-campaign'
+import {attachRelief} from './grid-campaign'
 import {acceptsGrid} from './grid-field'
 import {cityDefense} from './defense'
 import {marchFood} from './mobilization'
@@ -61,7 +61,7 @@ export function fieldCommand(g,battle,complete){
   const stationed=id=>posts().filter(p=>p.targetId===id&&!p.recall)
   const defense=cityDefense(g,battle,attacks,stationed,guardRate,complete)
   const canAid=(m,now)=>!!(m&&m.supportPlan&&(!m.aid||m.defense&&!m.flank&&now>=m.aid.arrive)&&
-    (m.grid?!m.outcome&&now+Math.ceil(battle().targets[m.targetId].march*.65)<m.battleEnd:now<m.arrive))
+    (m.grid&&!m.outcome&&now+Math.ceil(battle().targets[m.targetId].march*.65)<m.battleEnd))
   function issueField(kind,id,slot,formation,army,reference,now=g.clockNow()){
     const b=battle(),target=b.targets[id]
     if(!b.large||!Object.hasOwn(b.targets,id)||!Number.isInteger(slot)||!['post','aid'].includes(kind))return ''
@@ -82,13 +82,7 @@ export function fieldCommand(g,battle,complete){
     if(kind==='post'){
       p.percent=guardRate(count);defense.schedule(p,now);s.posts.push(p)
     }else{
-      const m=parent,plan=m.supportPlan
-      if(!m.grid){
-        // Only an unengaged automatic march may be redirected into a joint grid.
-        const next=campaignGrid(b,id,plan.target,m.formation,m.army,m.team,m.start,plan.bonus,m.pact)
-        for(const k of Object.keys(m))if(!['slot','guards','ration','strength','crossing','order'].includes(k))delete m[k]
-        Object.assign(m,next)
-      }
+      const m=parent
       attachRelief(m.grid,p)
       if(m.aid)m.flank=p
       else m.aid=p
@@ -117,12 +111,12 @@ export function fieldCommand(g,battle,complete){
     const stock=available()
     return busy(ids)||(battle().unitIds.some(k=>army[k]>stock[k])?'兵力已被其他队伍占用':'')
   }
-  function register(m,ids,target,bonus,guards,convoy){
+  function register(m,ids,target,guards,convoy){
     if(s.armyVersion!==2)return
     m.slot=slotFor(ids);remember(m.slot,m.formation,m.army)
     if(guards.percent)m.guards=guards
-    if(m.slot>=0&&!convoy&&acceptsGrid(target)){
-      m.supportPlan=m.grid?{}:{bonus,target:{...target}}
+    if(m.slot>=0&&!convoy&&!target.respawn&&!target.road&&!target.news&&acceptsGrid(target)){
+      m.supportPlan={}
     }
   }
   return {defense,defendPost:defense.defendPost,attacks,unitsOut,available,busy,slotFor,freeSlot,remember,check,saveLoadout,coverage,ground,stationed,

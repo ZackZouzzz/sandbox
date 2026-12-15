@@ -7,17 +7,17 @@ const roll=()=>.47,now=12345
 const army=(spear:number,horse=0,engineer=0,bow=0)=>({spear,horse,engineer,bow})
 it('统兵随将位、等级增长，实战经验可晋级，超限与重复结算不改兵力经验',()=>{
   const g=openGame(null),s=g.state
-  s.owned=[1,2,3];s.units=army(100);s.wallet.troops=100
-  expect([[],[1],[1,2],[1,2,3]].map(ids=>g.commandLimit(ids))).toEqual([16,32,48,64])
+  s.owned=[1,2,3];s.units=army(4000);s.wallet.troops=4000;g.saveExpeditionTeam(0,s.owned)
+  expect([[],[1],[1,2],[1,2,3]].map(ids=>g.commandLimit(ids))).toEqual([1000,1000,2000,3000])
   expect(g.develop(1,'drill')).toBe('');expect(g.develop(1,'level')).toBe('')
-  expect(g.deploy('bandits','wedge',33,now,roll,army(33),[1])).toBe('')
-  expect(g.deploy('rival','crane',48,now,roll,army(48),[1,2])).toBeTruthy()
+  expect(g.marchGrid('bandits','wedge',army(3001),s.owned,null,now)).toBe('')
+  expect(g.marchGrid('rival','crane',army(3000),s.owned,null,now)).toBeTruthy()
   const end=s.mission.end
   expect(g.heroRecord(1).xp).toBe(0);g.settleBattle(end)
   expect(g.heroRecord(1).xp).toBe(22);expect(g.heroRecord(2).xp).toBe(11)
   const again=openGame(JSON.parse(JSON.stringify(s)));expect(again.settleBattle(end+1)).toBe('')
   again.state.wallet.food=0;expect(again.develop(1,'level')).toContain('2 级')
-  expect(again.commandLimit([1,2])).toBe(56);expect(again.commandLimit([2,1])).toBe(53)
+  expect(again.commandLimit([1,2])).toBe(2500);expect(again.commandLimit([2,1])).toBe(2500)
   expect(again.heroRecord(1).xp).toBe(2)
 })
 it('14 支守军的兵数与等级一致，高阶军令按实际回合、余兵及所选截令触发',()=>{
@@ -45,13 +45,14 @@ it('14 支守军的兵数与等级一致，高阶军令按实际回合、余兵�
 it('精英首胜只发一次；试打不发奖励，常规高级地可占领并产资源',()=>{
   const g=openGame(null),s=g.state,b=(globalThis as any).SanguoBattle
   s.owned=[1,2,3];s.levels.town=10;for(const i of s.owned)s.heroProgress[i]={level:10,xp:0}
-  s.units=army(100,40,40,60);s.wallet.troops=240
-  const id='chiying',c=createLineupComparison(b),d={army:army(55),team:s.owned,formation:'square'}
+  s.units=army(50000);s.wallet.troops=50000;s.wallet.food=20000;g.saveExpeditionTeam(0,s.owned)
+  const id='chiying',c=createLineupComparison(b),d={army:army(12000),team:s.owned,formation:'square'}
   c.begin(id,d);const before=s.wallet.elite
-  expect(c.review(g,{id,target:b.targets[id],bonus:0,pact:null},d).rows[0].wins).toBe(7)
+  expect(c.review(g,{id,target:b.targets[id],bonus:0,pact:null},d).rows[0].report.outcome).toBe('win')
   expect(s.wallet.elite).toBe(before);expect(s.eliteVictories).toEqual({})
   for(const target of [id,id,'liangdao']){
-    expect(command(g,'deploy',[target,d.formation,55,d.army,d.team],roll,now)).toBeTruthy()
+    expect(g.marchGrid(target,d.formation,d.army,d.team,null,now)).toBeTruthy()
+    g.issueGrid({start:s.mission.start,round:1,finish:true},s.mission.arrive)
     expect(s.mission.outcome).toBe('win');g.settleBattle(s.mission.end)
   }
   expect(s.wallet.elite).toBe(before+1);expect(s.territory.liangdao).toBeGreaterThan(now)

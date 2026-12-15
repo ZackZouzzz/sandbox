@@ -1,4 +1,4 @@
-"""Verify the live X5 release or atomically publish the built game and signed APK."""
+"""Verify the live X5 release or atomically publish the built game with an optional signed APK."""
 import argparse
 import hashlib
 import re
@@ -52,9 +52,12 @@ def main():
     apk_name = f'sanguo-native-{version}.apk'
     apk = ROOT / 'android/release' / apk_name
     index = (dist / 'index.html').read_text(encoding='utf-8')
-    if 'downloads/' + apk_name not in index:
+    include_apk = 'id="android-update"' in index
+    if include_apk and 'downloads/' + apk_name not in index:
         raise ValueError('先构建网页，让下载入口与安卓清单一致')
-    expected = {'dist/index.html': digest(dist / 'index.html'), 'dist/downloads/' + apk_name: digest(apk)}
+    expected = {'dist/index.html': digest(dist / 'index.html')}
+    if include_apk:
+        expected['dist/downloads/' + apk_name] = digest(apk)
     assets = set(re.findall(r'assets/index-[\w-]+\.(?:js|css)', index + (dist / 'battlefield.html').read_text(encoding='utf-8')))
     for name in assets:
         expected['dist/' + name] = digest(dist / name)
@@ -69,7 +72,7 @@ def main():
             raise RuntimeError('X5 的网页、规则、服务端或安装包与本地构建不一致')
         remote('systemctl --user is-active --quiet sanguo-demo.service && '
                'curl --retry 8 --retry-connrefused -fsS -o /dev/null http://127.0.0.1:8078/')
-        print('X5 在线文件校验通过', version, expected['dist/downloads/' + apk_name])
+        print('X5 在线文件校验通过', version if include_apk else '网页与云端')
 
     old = current()
     if not args.publish:
@@ -82,10 +85,11 @@ def main():
                 if not file.is_file():
                     continue
                 name = file.relative_to(dist).as_posix()
-                if name == 'downloads/' + apk_name or name.startswith('assets/index-') and name not in assets:
+                if (name.startswith('downloads/') and name.endswith('.apk')) or (name.startswith('assets/index-') and name not in assets):
                     continue
                 out.add(file, arcname='dist/' + name)
-            out.add(apk, arcname='dist/downloads/' + apk_name)
+            if include_apk:
+                out.add(apk, arcname='dist/downloads/' + apk_name)
             for name in SERVER_FILES:
                 out.add(ROOT / 'deploy' / name, arcname='deploy/' + name)
         checksum = digest(archive)

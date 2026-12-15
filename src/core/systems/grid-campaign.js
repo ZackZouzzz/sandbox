@@ -1,3 +1,4 @@
+import {waterPlan} from './waterfront'
 import {assigned} from './mobilization'
 import officers from '../../data/officers.json'
 import {Formation as G} from './grid'
@@ -46,14 +47,17 @@ export function campaignGrid(b,targetId,target,formation,army,team,now,bonus,pac
   const enemyArmy=b.defendingArmy(target),foes=target.opposition||[]
   const bonds=(list,army)=>teamBonds({team:list.map(h=>h.asset),army})
   const strength=team.length===3&&count(army)>=300?assigned(team,count(army)):null
-  const opening=G.assemble([detach(army,team,strength),detach(enemyArmy,foes)],[bonds(team,army),bonds(foes,enemyArmy)],
+  const opening=G.assemble([detach(army,team,strength),detach(enemyArmy,foes,foes.length===3&&count(enemyArmy)>=300?assigned(foes,count(enemyArmy)):null)],[bonds(team,army),bonds(foes,enemyArmy)],
     [deployment(formation),deployment(target.formation)])
   opening.field=fieldRules(b,target,team,army,formation,bonus,pact)
-  const arrive=now+Math.round(target.march*(1-(pact?.travel||0)))
+  const sailing=waterPlan(target,army,formation)
+  const reward=b.victoryLoot(target,pact)
+  if(sailing?.wood)reward.wood+=sailing.wood
+  const arrive=now+Math.round(target.march*(sailing?.travel||1)*(1-(target.respawn?0:pact?.travel||0)))
   return {targetId,formation,army:{...army},count:count(army),player:count(army),playerUnits:{...army},enemyArmy,enemy:count(enemyArmy),
     team,commander:team[0],pact,opponent:{name:target.enemy||target.name,formation:target.formation,troops:count(enemyArmy)},
     start:now,arrive,battleEnd:arrive+gridDeadline,end:arrive+gridDeadline+returnTime,
-    grid:{opening,frames:[],reward:b.victoryLoot(target,pact)},rounds:[],loot:{}}
+    grid:{opening,frames:[],reward},rounds:[],loot:{}}
 }
 
 // Reinforcements share the original battle's terrain and world modifiers.

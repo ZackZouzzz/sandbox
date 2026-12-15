@@ -125,7 +125,7 @@ it('原试玩身份、两端并发、换码撤销其他设备和全服隔离恢�
 })
 it('已组队的角色换设备继续同一行军，从行军快照恢复后两军各结算一次',async()=>{
   const root=mkdtempSync(join(tmpdir(),'sg-bound-rally-')),folder=join(root,'live'),old=process.env.SANGUO_TRIAL_DIR
-  const servers:Awaited<ReturnType<typeof serve>>[]=[],army={spear:8,bow:0,horse:0,engineer:0}
+  const servers:Awaited<ReturnType<typeof serve>>[]=[],army={spear:500,bow:0,horse:0,engineer:0}
   let now=Date.UTC(2026,11,4,12,0,0)
   const tick=(ms:number)=>{now+=ms;vi.setSystemTime(now)}
   vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(now)
@@ -141,7 +141,9 @@ it('已组队的角色换设备继续同一行军，从行军快照恢复后两�
     for(const [i,c] of party.entries()){
       const guest=(await c.post('start')).data
       await c.post('roleBind',{key:keys[i],revision:guest.revision,role:guest.identity.id})
-      ids[i]=(await send(c,'draw',['normal',1])).state.owned[0]
+      await send(c,'draw',['normal',1])
+      ids[i]=(await send(c,'guideAct',['officers'])).state.owned
+      await send(c,'saveExpeditionTeam',[0,ids[i]])
       await send(c,'work',['camp','spear'])
     }
     tick(12000)
@@ -149,10 +151,10 @@ it('已组队的角色换设备继续同一行军，从行军快照恢复后两�
     const world=(await party[0].post('wildView',{args:[army,null]})).data.world
     const target=world.nodes.find((n:any)=>n.zone==='west'&&n.canRally)
     const line=[target.id,target.generation,army,'square']
-    const invitation=await send(party[0],'wildInvite',[...line,[ids[0]]])
+    const invitation=await send(party[0],'wildInvite',[...line,ids[0]])
     const code=invitation.world.rally.code
     await send(party[1],'wildLocate',[code])
-    const joined=await send(party[1],'wildJoin',[...line,[ids[1]],code])
+    const joined=await send(party[1],'wildJoin',[...line,ids[1],code])
     expect(joined.world.rally.parties).toHaveLength(2)
     const replacement=client(live.url)
     const host=(await replacement.post('roleLogin',{key:keys[0]})).data
@@ -170,8 +172,8 @@ it('已组队的角色换设备继续同一行军，从行军快照恢复后两�
         expect(first.reports).toHaveLength(1);expect(again.reports).toEqual(first.reports)
         const j=first.reports[0].joint,self=j.rows.find((r:any)=>r.no===j.self)
         expect(first.hunt.active).toBeFalsy();expect(self.commander).toBe(first.reports[0].commander.name)
-        expect(first.wallet.troops).toBe(8-self.loss);expect(again.wallet).toEqual(first.wallet)
-        expect(first.heroProgress[ids[i]].xp).toBe(self.reward.xp)
+        expect(first.wallet.troops).toBe(500-self.loss);expect(again.wallet.troops).toBe(first.wallet.troops+first.reports[0].casualties.light);expect(again.wallet.food).toBe(first.wallet.food)
+        expect(first.heroProgress[ids[i][0]].xp).toBe(self.reward.xp)
         rows.push(j.rows)
       }
       expect(rows[0]).toEqual(rows[1])

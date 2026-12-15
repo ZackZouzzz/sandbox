@@ -21,7 +21,7 @@ export function roadBrief(state,now,region='west'){
   const day=roadDay(now),active=state.mission,used=lastOrder(state,region)>=day;
   const report=state.reports.find(r=>r.road&&roadSites[r.targetId]?.region===region);
   let message=area.dispatch+'本区每日可选一路。';
-  if(active?.road&&roadSites[active.targetId]?.region===region)message=roadSites[active.targetId].name+'已出发，回营后可查看战报。';
+  if(active&&roadSites[active.targetId]?.region===region)message=roadSites[active.targetId].name+'已出发，回营后可查看战报。';
   else if(used)message='本日军令已用。北京时间次日零点可再派队。';
   else if(active||state.hunt?.active)message='部队正在外执行任务，归营后可处理本区军情。';
   return {message,open:!active&&!state.hunt?.active&&!used,report,pending:region==='west'?state.roadGrain:0};
@@ -29,8 +29,8 @@ export function roadBrief(state,now,region='west'){
 export function roadReceipt(site,army,won,formation){
   const plan=waterPlan(site,army,formation);
   if(plan)return {choice:site.road,grain:0,merit:0,crew:plan.crew,wood:won?(plan.wood||0):0};
-  const bonus=site.road==='escort'&&army.horse>=riders;
-  return {choice:site.road,grain:won&&site.road==='escort'?grain+(bonus?extraGrain:0):0,
+  const bonus=site.road==='escort'&&army.horse>=riders*(site.scale||1);
+  return {choice:site.road,grain:won&&site.road==='escort'?(grain+(bonus?extraGrain:0))*(site.scale?10:1):0,
     merit:won&&site.road==='relief'?merit:0,bonus:won&&bonus};
 }
 export function roadPreview(site,army,team,formation,pact,baseLoot){
@@ -44,7 +44,7 @@ export function roadResult(r){
   if(!v)return '';
   if(waterSites[r.targetId])return waterResult(r);
   if(r.outcome!=='win')return '粮队撤回，本次未带回护粮或额外战功。';
-  if(v.choice==='escort')return '护粮 '+v.grain+' 随农田收获。'+(v.bonus?'骑兵接应，多带回 '+extraGrain+' 粮。':'');
+  if(v.choice==='escort')return '护粮 '+v.grain+' 随农田收获。'+(v.bonus?'骑兵接应，多带回 '+(v.grain/3)+' 粮。':'');
   return '击退援军，每位上阵武将额外获得 '+v.merit+' 战功。';
 }
 

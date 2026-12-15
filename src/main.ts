@@ -8,7 +8,7 @@ import {initBattle} from "./core/battle.js"
 import {initGame} from "./core/game.js"
 import {initMedia} from "./render/media.js"
 import {initAudio} from "./audio/audio.js"
-import {initPractice} from './ui/practice'
+import {initGridPractice} from './ui/grid-practice'
 import {initDetailedView} from "./render/battle-detail.js"
 import {initBattleView} from "./ui/battle-ui.js"
 import {initInterface} from "./ui/ui.js"
@@ -16,7 +16,7 @@ import './ui/mobile.css'
 async function start(){
   await synchronizeClock()
   initBattle()
-  const game=await withSaveLock(()=>initGame(undefined,true,true))
+  const game=await withSaveLock(()=>initGame())
   if(wantsCloud()){
     try{await attachCloud(game)}
     catch {
@@ -31,7 +31,7 @@ async function start(){
   initMedia()
   initAudio()
   initDetailedView()
-  initPractice()
+  initGridPractice()
   initBattleView()
   initInterface()
   document.querySelectorAll<HTMLButtonElement>('#tabs button').forEach(tab=>{tab.disabled=false})

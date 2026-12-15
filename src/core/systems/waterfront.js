@@ -9,22 +9,23 @@ export const waterSites={
     tip:'发兵时配齐 6 弓兵、4 工兵，可在第二回合发动接舷合击，命中威力提高 30%。胜得 35 木，配齐船队另得 30 木。'}
 };
 export function waterPlan(site,army,formation){
+  const unit=site.scale||1;
   let met,crew;
   switch(site.road){
   case 'bridge':
-    met=army.engineer>=4;crew='工兵 '+army.engineer+'/4';
+    met=army.engineer>=4*unit;crew='工兵 '+army.engineer+'/'+4*unit;
     return {met,crew,label:met?'架桥突击':'涉水受阻',first:1,last:1,side:'ally',percent:met?40:-20};
   case 'pickets':
-    met=army.spear>=8&&formation==='square';crew='长矛兵 '+army.spear+'/8 · '+(formation==='square'?'已选方圆阵':'需选方圆阵');
+    met=army.spear>=8*unit&&formation==='square';crew='长矛兵 '+army.spear+'/'+8*unit+' · '+(formation==='square'?'已选方圆阵':'需选方圆阵');
     return {met,crew,label:'渡头枪垒',first:1,last:2,side:'enemy',percent:met?-35:0};
   case 'skiffs':{
     const n=Object.values(army).reduce((a,b)=>a+b,0);
-    met=n<=22&&army.bow>=6;crew='全队 '+n+'/22 · 弓兵 '+army.bow+'/6';
+    met=n<=22*unit&&army.bow>=6*unit;crew='全队 '+n+'/'+22*unit+' · 弓兵 '+army.bow+'/'+6*unit;
     return {met,crew,label:'轻舟先射',first:1,last:1,side:'ally',percent:met?45:0,travel:met?.5:1};
   }
   case 'boarding':
-    met=army.engineer>=4&&army.bow>=6;crew='弓兵 '+army.bow+'/6 · 工兵 '+army.engineer+'/4';
-    return {met,crew,label:'接舷合击',first:2,last:2,side:'ally',percent:met?30:0,wood:met?30:0};
+    met=army.engineer>=4*unit&&army.bow>=6*unit;crew='弓兵 '+army.bow+'/'+6*unit+' · 工兵 '+army.engineer+'/'+4*unit;
+    return {met,crew,label:'接舷合击',first:2,last:2,side:'ally',percent:met?30:0,wood:met?(site.scale?300:30):0};
   default:return null;
   }
 }
@@ -37,11 +38,11 @@ export function waterLineup(site,units,formation,limit=Infinity){
     boarding:[40,[['bow',9],['engineer',7]],['engineer','bow','spear','horse']]
   };
   const [cap,minimum,fill]=plans[site.road],army={spear:0,horse:0,engineer:0,bow:0};
-  let left=Math.min(limit,cap);
+  let left=Math.min(limit,cap*(site.scale||1));
   function add(k,count){
     const n=Math.min(units[k]-army[k],count,left);army[k]+=n;left-=n;
   }
-  for(const [k,n] of minimum)add(k,n);
+  for(const [k,n] of minimum)add(k,n*(site.scale||1));
   for(const k of fill)add(k,left);
   return {army,formation:site.road==='pickets'?'square':formation};
 }
@@ -52,10 +53,10 @@ export function waterPreview(site,army,formation,pact,baseLoot){
   const change=p.percent?(p.side==='ally'?'我军':'守军')+'命中威力 '+(p.percent>0?'+':'')+p.percent+'%':'无战法加成';
   const seconds=Math.round(site.march*(p.travel||1)*(1-(pact?.travel||0)))/1000;
   const spoils=baseLoot?Object.entries(baseLoot).map(([k,n])=>({food:'粮',wood:'木',stone:'石'}[k]||k)+' '+(n+(k==='wood'?(p.wood||0):0))).join('、'):'';
-  return p.crew+'。'+turn+' · '+p.label+'，'+change+'。'+('预计去程 '+seconds+' 秒。')+(spoils?'预计胜利战利品 · '+spoils+'。':'')+(p.wood?'胜利可额外收回 30 木。':'');
+  return p.crew+'。'+turn+' · '+p.label+'，'+change+'。'+('预计去程 '+seconds+' 秒。')+(spoils?'预计胜利战利品 · '+spoils+'。':'')+(p.wood?'胜利可额外收回 '+p.wood+' 木。':'');
 }
 export function waterHit(e){
-  if(e.veteran)return e.label+' · '+e.crew+' · 命中威力 '+(e.percent>0?'+':'')+e.percent+'%';
+  if(e.veteran||e.delta===undefined)return e.label+' · '+e.crew+' · 命中威力 '+(e.percent>0?'+':'')+e.percent+'%';
   const side=e.side==='ally'?'敌军':'我军';
   const change=e.delta===0?'减员人数未变':(e.delta>0?'多损失 ':'少损失 ')+Math.abs(e.delta)+' 人';
   return e.label+'（'+e.crew+'，'+(e.met?'达标':'未达标')+'）· '+side+change;
@@ -67,6 +68,6 @@ export function waterResult(r){
   }).filter(Boolean);
   if(!events.length)events.push('战斗在战法回合前结束。');
   const rewards=Object.entries(r.loot||{}).map(([k,n])=>({wood:'木材',stone:'石料',food:'粮草'}[k]||k)+' +'+n).join('、');
-  return events.join('。')+'。'+(r.road.crew?'出发编队 · '+r.road.crew+'。':'')+'减员差额按同次命中移除本战法计算。'+(rewards?'归营所得 '+rewards+(r.road.wood?'（含接舷额外 '+r.road.wood+' 木）':'')+'。':'本场无胜利物资。');
+  return events.join('。')+'。'+(r.road.crew?'出发编队 · '+r.road.crew+'。':'')+(r.grid?'':'减员差额按同次命中移除本战法计算。')+(rewards?'归营所得 '+rewards+(r.road.wood?'（含接舷额外 '+r.road.wood+' 木）':'')+'。':'本场无胜利物资。');
 }
 

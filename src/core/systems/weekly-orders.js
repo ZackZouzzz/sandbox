@@ -1,4 +1,4 @@
-// Both resolution modes evaluate the same order from that turn's opening roster.
+// Use the departure roster for fire arrows and live ranks for the other orders.
 export function weeklyTactic(id,turn,opening,live,formation){
   let met,crew,label,percent;
   if(id==='weekly-fire'&&turn===2){

@@ -50,7 +50,7 @@ export function plan(node,army,now,opponent){
 }
 export function validParty(game,army,form,ids){
   return army&&Object.keys(army).length===4&&unitIds.every(k=>Number.isInteger(army[k])&&army[k]>=0&&army[k]<=game.state.units[k])
-    &&count(army)>=(game.state.armyVersion===2?300:6)&&formations.includes(form)&&Array.isArray(ids)&&ids.length<=3
+    &&count(army)>=300&&formations.includes(form)&&Array.isArray(ids)&&ids.length===3
     &&new Set(ids).size===ids.length&&ids.every(i=>Number.isInteger(i)&&game.state.owned.includes(i));
 }
 

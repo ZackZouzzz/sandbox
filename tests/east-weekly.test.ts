@@ -1,6 +1,7 @@
+import {initBattle} from '../src/core/battle'
 import {it,expect} from 'vitest'
 import {openGame,command} from '../src/core/server-game'
-import {weeklyStart,weeklyEvidence,weeklyDelta,weeklyTactic} from '../src/core/systems/east-weekly'
+import {gridAdvice,weeklyStart,weeklyEvidence,weeklyDelta,weeklyTactic} from '../src/core/systems/east-weekly'
 
 const now=Date.parse('2026-12-05T12:00:00Z'),week=weeklyStart(now)
 const baseline={spear:18,horse:10,engineer:10,bow:10},team=[0,1,2]
@@ -12,8 +13,11 @@ const loss=(r:any)=>r.count-r.player
 it('合肥后依次开放三关，真实减伤、同敌复战、每周奖励不重发',()=>{
   let g=openGame(null)
   g.state.owned=[0,1,2,3,4,5,6,7]
-  const play=(id:string,formation:string,army:object,t=now,start=week,squad=team)=>
-    command(g,'weeklyFight',[start,id,formation,army,squad],()=>{throw Error('周战役必须沿用同一掷骰')},t)
+  const play=(id:string,formation:string,army:object,t=now,start=week,squad=team)=>{
+    const result=g.weeklyGrid(start,id,formation,army,squad,t)
+    const m=g.eastWeek(t).battle
+    return m?g.weeklyOrder({start:t,round:1,finish:true},t):result
+  }
   expect(play('weekly-fire','wedge',fire)).toContain('核对')
   g.state.campaign.hefei=true
   expect(play('weekly-cables','crane',cables)).toContain('核对')
@@ -21,8 +25,8 @@ it('合肥后依次开放三关，真实减伤、同敌复战、每周奖励不�
   const {elite,wood,troops}=g.state.wallet
   play('weekly-fire','square',baseline)
   let row=g.eastWeek(now).stages['weekly-fire']
-  expect(weeklyEvidence(row.first).join('')).toContain('未反制')
-  for(const option of row.first.advice.filter((o:any)=>o.saved)){
+  expect(weeklyEvidence(row.first).join('')).toContain('敌军增伤')
+  for(const option of Array.from(gridAdvice(g,initBattle(true),g.eastWeek(now).entries[0],row.first)).filter((o:any)=>o?.saved)){
     play('weekly-fire',option.formation,option.army,now,week,option.team)
     row=g.eastWeek(now).stages['weekly-fire']
     expect(loss(row.first)-loss(row.last)).toBe(option.saved)

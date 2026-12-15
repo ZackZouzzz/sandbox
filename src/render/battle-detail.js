@@ -1,6 +1,5 @@
 import {battleParties,castIdentity,battleCue,keyMoments,hitAccounting,matchingFrame,frameDuration,beats} from '../core/systems/battle-presentation';
 import {encounterFor,chargeFrame} from '../core/systems/rematch';
-import {initRedLab} from './red-riders-lab';
 import {waterHit} from '../core/systems/waterfront';
 import {openingHighlights} from '../core/systems/battle-strategy';
 import {tacticText} from '../ui/garrison';
@@ -186,10 +185,6 @@ export function initDetailedView(){
     frames.push({kind:'end',round:last.round+1,player:last.player,enemy:last.enemy,
       playerUnits:last.playerUnits,enemyUnits:last.enemyUnits});
     dialog.innerHTML=shell(report,target);
-    if(encounterFor(report)&&!live&&!trigger?.closest('.red-lab')){
-      const action=document.createElement('button');action.type='button';action.className='duel-button';action.dataset.duel='red-lab';action.textContent='换兵换阵再战';
-      get('moments').before(action);
-    }
     if(report.comparison){
       dialog.querySelector('#duel-title').textContent='配队演武 · 方案 '+report.comparison+' · '+target.name;
       dialog.querySelector('[data-duel=close]').textContent='返回配队对比';
@@ -197,7 +192,6 @@ export function initDetailedView(){
       dialog.querySelector('#duel-title').textContent='江东周战役 · '+target.name;
       dialog.querySelector('[data-duel=close]').textContent='返回周战报';
     }else if(report.practice)dialog.querySelector('[data-duel=close]').textContent='返回演武复盘';
-    if(trigger?.closest('.red-lab'))dialog.querySelector('[data-duel=close]').textContent='返回复战对比';
     globalThis.SanguoAudio.updateControls();
     if(!dialog.open)dialog.showModal();document.body.classList.add('duel-open');
     const draw=encounterScene(get('field'),report,target,frames);
@@ -221,11 +215,6 @@ export function initDetailedView(){
     if(reduce.matches){seek(index,false,false);return;}
     seek(index-1,false,false);session.clipEnd=index;session.playing=true;controls();schedule();
   }
-  const openRedLab=initRedLab(b,(report,source)=>show(report,false,source,null,0,null,false,true));
-  document.addEventListener('click',e=>{
-    const entry=e.target.closest('[data-red-training],[data-water-training]');
-    if(entry)openRedLab(null,entry,entry.hasAttribute('data-water-training')?'huochuan':'chiying');
-  });
   function tick(){
     if(!session||!dialog.open)return;
     if(session.cutInUntil&&performance.now()>=session.cutInUntil&&!session.playing)clearCutIn();
@@ -247,9 +236,6 @@ export function initDetailedView(){
       const at=matchingFrame(b.battleTimeline(other),frames[index]);
       show(other,false,trigger,null,at,report,true);
       dialog.querySelector('[data-duel=swap]')?.focus({preventScroll:true});return;
-    }
-    if(action==='red-lab'){
-      const {report,trigger}=session;dialog.close();openRedLab(report,trigger);return;
     }
     if(action==='simulate'&&progress()?.phase==='march'){
       session.simulation=true;seek(0,false,false);
@@ -281,5 +267,5 @@ export function initDetailedView(){
     document.body.classList.remove('duel-open');onClose?.(Math.min(frames[index].round,report.rounds.length),index===frames.length-1);
     (trigger?.isConnected?trigger:document.querySelector('[data-battle="detail"]')||document.getElementById('tab-battle'))?.focus({preventScroll:true});
   });
-  globalThis.SanguoBattleDetail={show,tick,openRedLab};
+  globalThis.SanguoBattleDetail={show,tick};
 }

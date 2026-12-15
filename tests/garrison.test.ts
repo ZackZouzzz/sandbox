@@ -39,20 +39,20 @@ describe('守军情报和回放',()=>{
     let raw:string|null=null
     const io={read:()=>raw,write:(v:string)=>{raw=v}}
     const g=initGame(io,false),s=g.state
-    s.levels.town=2;s.territory['hanzhong-woods']=1;s.wallet.food=200;s.units=units(40,40);s.wallet.troops=80
-    g.startConvoy('ridge','wedge',16,1,roll,units(16-horse,horse))
+    s.levels.town=2;s.territory['hanzhong-woods']=1;s.wallet.food=200;s.units=units(4000,4000);s.wallet.troops=8000;s.owned=[1,2,3];g.saveExpeditionTeam(0,s.owned)
+    g.startConvoy('ridge','wedge',1600,1,roll,units(1600-horse*100,horse*100),s.owned)
     const m=s.mission
     expect(g.scoutRoute('ridge').formation).toBe('wedge')
     const loaded=initGame(io,false);loaded.settleBattle(m.end)
     const formation=horse===8?'square':'wedge'
     expect(loaded.scoutRoute('ridge').formation).toBe(formation)
     const snapshot=JSON.stringify(loaded.state.reports[0])
-    loaded.deploy('chengdu-fields','wedge',8,m.end+1,roll,units(8))
+    loaded.marchGrid('chengdu-fields','wedge',units(800),s.owned,null,m.end+1)
     loaded.settleBattle(loaded.state.mission.end)
     expect(loaded.scoutRoute('ridge').formation).toBe(formation)
-    loaded.startConvoy('ridge','crane',16,m.end+50000,roll,units(16))
+    loaded.startConvoy('ridge','crane',1600,m.end+500000,roll,units(1600),s.owned)
     const next=loaded.state.mission
-    if(horse===8)expect(next.enemyArmy).toEqual(units(7,1,2,2))
+    if(horse===8)expect(next.enemyArmy).toEqual(units(700,100,200,200))
     expect(b.reportTarget(next).formation).toBe(formation)
     expect(JSON.stringify(loaded.state.reports[1])).toBe(snapshot)
     loaded.settleBattle(next.end)

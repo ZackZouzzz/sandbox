@@ -1,3 +1,4 @@
+import {initBattle} from '../src/core/battle'
 import {it,expect,vi} from 'vitest'
 import {createRequire} from 'node:module'
 import {mkdtempSync,readFileSync,readdirSync,writeFileSync,rmSync} from 'node:fs'
@@ -11,12 +12,12 @@ import {campaignState,campaignTrace} from '../src/core/systems/grid-campaign'
 import {fieldArmy,fieldRound} from '../src/core/systems/grid-field'
 import {Formation as G} from '../src/core/systems/grid'
 
-const team=[9,1,12],army={spear:18,bow:10,engineer:10,horse:10}
+const team=[9,1,12],army={spear:2800,bow:1600,engineer:1400,horse:1400}
 const now=1777777777000
 function seed(state){
   Object.assign(state,{guideDone:true,owned:team.slice(),expeditionTeams:{0:team.slice()},units:{...army},
     heroProgress:{9:{level:5},1:{level:5},12:{level:5}}})
-  state.wallet.troops=48
+  state.wallet.troops=7200
   state.levels.town=6
   return state
 }
@@ -34,9 +35,9 @@ const finish=m=>({start:m.start,round:m.rounds.length+1,finish:true})
 it('实际三将、阵位、兵数及行军约束由战斗端校验',()=>{
   const g=game(),s=g.state
   for(const ids of [[],[1,1,1],[1,9,12],[1,9,4]])expect(g.marchGrid('bandits','wedge',army,ids,null,now)).toBe('')
-  for(const id of ['shu-pass','shu-bandits','jiange','news-convoy','ford-farm'])expect(g.marchGrid(id,'wedge',army,team,null,now)).toBe('')
-  expect(g.marchGrid('bandits','wedge',{...army,bow:11},team,null,now)).toBe('')
-  const mini={spear:3,bow:1,horse:1,engineer:1}
+  for(const id of ['jiange','news-convoy','ford-farm'])expect(g.marchGrid(id,'wedge',army,team,null,now)).toBe('')
+  expect(g.marchGrid('bandits','wedge',{...army,bow:1601},team,null,now)).toBe('')
+  const mini={spear:300,bow:100,horse:100,engineer:100}
   g.marchGrid('chiying','wedge',mini,team,null,now)
   const m=s.mission,q=command(m)
   expect(fieldArmy(m.grid.opening,0)).toEqual(mini)
@@ -45,11 +46,11 @@ it('实际三将、阵位、兵数及行军约束由战斗端校验',()=>{
   expect(g.issueGrid({...q,slots:[0,0,0,0,0,0,0]},m.arrive)).toBe('')
   expect(g.issueGrid({...q,ultimate:true},m.arrive)).toBe('')
   expect(g.issueGrid({...q,id:7},m.arrive)).toBe('')
-  expect(g.marchGrid('bandits','wedge',mini,team,null,now)).toBe('')
+  expect(g.marchGrid('bandits','wedge',mini,team,null,now)).toContain('在外')
   expect(g.issueGrid(finish(m),m.arrive)).toBeTruthy()
   expect(m.outcome).toBe('loss')
   expect(g.settleBattle(m.end)).toBeTruthy()
-  expect(s.wallet.troops).toBe(42+m.player)
+  expect(s.wallet.troops).toBe(6600+m.player)
   expect(m.loot).toEqual({})
 })
 it('刷新后续战，重复军令和多次换位无效，战报与各兵种归营守恒',()=>{
@@ -72,12 +73,12 @@ it('刷新后续战，重复军令和多次换位无效，战报与各兵种归�
   const log=campaignTrace(JSON.parse(saved).reports[0].grid)
   for(const side of [0,1]){
     const loss=log.flatMap(f=>f.fx).filter(x=>Math.floor(x.t/7)===side).reduce((n,x)=>n+x.loss,0)
-    expect(loss+G.total(log.at(-1).snap,side)).toBe(side?34:48)
+    expect(loss+G.total(log.at(-1).snap,side)).toBe(side?m.opponent.troops:m.count)
   }
   expect(fieldArmy(log.at(-1).snap,0)).toEqual(h.state.units)
   expect(m.loot.elite).toEqual(1)
   expect(m.awards.map(a=>a.xp)).toEqual([34,17,17])
-  h.state.units={...army};h.state.wallet.troops=48
+  h.state.units={...army};h.state.wallet.troops=7200
   h.marchGrid('chiying','wedge',army,team,null,m.end+1)
   const retry=h.state.mission
   h.settleBattle(retry.end+1)
@@ -91,22 +92,21 @@ it('精英第 2 轮骑袭、火攻与半伤按实际兵力判定，地形与截�
     const s=g.state.mission.grid.opening;s.round=turn
     return fieldRound(s)
   }
-  const few={spear:1,bow:1,horse:9,engineer:9}
+  const few={spear:100,bow:100,horse:900,engineer:900}
   expect(plan('chiying',few,1).event).toBeUndefined()
   expect(plan('chiying',few,2).event.percent).toBe(40)
   expect(plan('huochuan',few,2).event.percent).toBe(20)
   expect(plan('huochuan',{...few,engineer:0},2).event.percent).toBe(40)
-  expect(plan('huochuan',{...few,bow:10},2).event.percent).toBe(0)
+  expect(plan('huochuan',{...few,bow:1000},2).event.percent).toBe(0)
   expect(plan('sanying',few,3,'wall').event.met).toBe(true)
   expect(plan('qishan-quarry',few,1).multipliers[0].horse.tags.join()).toContain('栈道·骑兵-25%')
 })
 it('超时托管、据点占领、战役解锁与旧战报共存',()=>{
   const g=game(),s=g.state
-  g.deploy('bandits','wedge',8,now,()=>.5)
-  g.settleBattle(s.mission.end)
+  s.reports.push(initBattle(false).create(8,'wedge','bandits',now,()=>.5))
   const old=JSON.stringify(s.reports[0])
   for(const [i,id] of ['chengdu-fields','hanzhong-woods','jiange'].entries()){
-    s.units={...army};s.wallet.troops=48
+    s.units={...army};s.wallet.troops=7200
     g.marchGrid(id,'crane',army,team,null,now+(i+1)*400000)
     const m=s.mission
     expect(g.settleBattle(m.battleEnd)).toBe('')

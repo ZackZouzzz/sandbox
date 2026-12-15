@@ -28,8 +28,8 @@ it('战报战功和实际技能只归给我方参战者，晋级后按新等级�
   expect(g.officerGrowth(id)).toMatchObject({ready:true,threshold:20,xp:25})
   expect(g.develop(id,'level')).toContain('2 级')
   expect(g.officerGrowth(id)).toMatchObject({ready:false,threshold:40,xp:5})
-  expect(g.commandLimit([id])).toBe(40)
-  expect(g.officerGrowth(id).capacity).toContain('副将可领 21 → 26')
+  expect(g.commandLimit([id])).toBe(1500)
+  expect(g.officerGrowth(id).capacity).toContain('1500 → 2000')
   g.state.heroProgress[id].level=10
   expect(g.officerGrowth(id)).toMatchObject({ready:false,threshold:0,unlock:'已习得全部等级技能'})
 })

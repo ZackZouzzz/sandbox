@@ -1,3 +1,4 @@
+import './practice.css';
 import {riverPlans,weeklyTactic} from '../core/systems/weekly-orders';
 import {gridAdvice,weeklyDraft,weeklyTroops,weeklySummary,weeklyEvidence,weeklyDelta} from '../core/systems/east-weekly';
 
@@ -28,7 +29,7 @@ export function installEastWeekly(g,b,transact,refresh,openGrid){
       (week.battle?'<section class="river-order"><b>'+week.battle.practice.name+' · 第 '+(week.battle.rounds.length+1)+' 回合</b><p>我军 '+week.battle.player+' 人 · 敌军 '+week.battle.enemy+' 人。战局保留至本周结束，完成后可挑战其他关卡。</p><div class="practice-actions">'+action('resume','继续指挥')+action('finish','托管剩余回合')+'</div></section>':'')+
       (record&&!editing?reportPane(record):stage.open&&!week.battle?muster(total,cap,record):'')+
       '<p id="weekly-status" role="status"></p>'+
-      '<details class="river-rewards"><summary>借兵 48 人 · 本周首胜奖励与规则</summary><p>自带武将，不扣库存。合肥首胜后开放。每关每周首胜得精英券 1 张、木材 60，打通三关另得精英券 2 张。九宫和经典共用首胜进度。每周一 00:00（北京时间）轮换。</p></details>';
+      '<details class="river-rewards"><summary>借兵 48 人 · 本周首胜奖励与规则</summary><p>自带武将，不扣库存。合肥首胜后开放。每关每周首胜得精英券 1 张、木材 60，打通三关另得精英券 2 张。每周一 00:00（北京时间）轮换。</p></details>';
     dialog.querySelector('[data-weekly=stage][value="'+stageId+'"]').setAttribute('aria-pressed','true');
     const art=new URL('./assets/effects/'+scene+'.webp',document.baseURI);
     dialog.querySelector('.river-title').style.setProperty('--river','url("'+art.href+'")');
@@ -50,13 +51,13 @@ export function installEastWeekly(g,b,transact,refresh,openGrid){
       '<div class="river-formation"><label>阵型 <select id="weekly-formation">'+Object.entries(b.formations).map(([id,f])=>'<option value="'+id+'" '+(draft.formation===id?'selected':'')+'>'+f.name+'</option>').join('')+'</select></label>'+
       '<strong id="weekly-strength">编队 '+total+' / 48 · 可领 '+cap+' 人</strong></div><div class="river-units">'+
       b.unitIds.map(k=>'<div class="practice-unit"><label for="weekly-'+k+'">'+unit(k)+'</label><input id="weekly-'+k+'" data-weekly-unit="'+k+'" type="number" inputmode="numeric" min="0" max="48" value="'+draft.army[k]+'"></div>').join('')+
-      '</div><div class="practice-actions river-launch">'+action('grid',draft.team.length===3?'九宫 · 亲自指挥':'九宫需三名武将','',busy||!ready||draft.team.length!==3)+action('fight',record?'以当前编队再战':'挑战本关 · 经典','',busy||!ready)+(record?action('report','返回周战报'):'')+'</div>';
+      '</div><div class="practice-actions river-launch">'+action('grid',draft.team.length===3?'九宫 · 亲自指挥':'九宫需三名武将','',busy||!ready||draft.team.length!==3)+(record?action('report','返回周战报'):'')+'</div>';
   }
   const adviceHtml=rows=>rows.map((row,i)=>'<p><b>'+row.kind+'</b> · '+row.label+
     (row.saved?' · '+b.outcomes[row.outcome]+' · 少损 '+row.saved+' 人'+(row.evidence?' · '+row.evidence:'')+' '+action('apply','采用并调整',i):'')+'</p>').join('');
   function reportPane(record){
     const latest=record.last;
-    const line=r=>(r.grid?'九宫 · ':'经典 · ')+r.team.map(h=>h.name+' Lv.'+h.level+' '+h.stars+'星'+(h.weapon?'·'+h.weapon:'')).join('、')+' · '+b.formations[r.formation].name+' · '+b.unitIds.map(k=>b.unitTypes[k].short+r.army[k]).join(' / ');
+    const line=r=>(r.grid?'九宫 · ':'历史 · ')+r.team.map(h=>h.name+' Lv.'+h.level+' '+h.stars+'星'+(h.weapon?'·'+h.weapon:'')).join('、')+' · '+b.formations[r.formation].name+' · '+b.unitIds.map(k=>b.unitTypes[k].short+r.army[k]).join(' / ');
     return '<h3>周战报 · 第 '+record.attempts+' 次</h3>'+
       '<p><b>A 首次</b> · '+weeklySummary(b,record.first)+'<br>'+line(record.first)+'</p>'+
       (record.attempts>1?'<p><b>B 最近</b> · '+weeklySummary(b,latest)+'<br>'+line(latest)+'</p><strong>'+weeklyDelta(record)+'</strong>':'')+
@@ -74,7 +75,6 @@ export function installEastWeekly(g,b,transact,refresh,openGrid){
     const total=b.total(draft.army),cap=g.commandLimit(draft.team);
     dialog.querySelector('#weekly-strength').textContent='编队 '+total+' / 48 · 可领 '+cap+' 人';
     const disabled=total!==weeklyTroops||!draft.team.length||cap<weeklyTroops;
-    dialog.querySelector('[data-weekly=fight]').disabled=disabled;
     dialog.querySelector('[data-weekly=grid]').disabled=disabled||draft.team.length!==3;
     dialog.querySelector('#river-hint').innerHTML=orderHint();
   });
@@ -163,11 +163,11 @@ export function installEastWeekly(g,b,transact,refresh,openGrid){
       draft={formation:row.formation,army:{...row.army},team:[...row.team]};editing=true;
     }else if(key==='edit'){draft=weeklyDraft(g,b,stage.record);editing=true;}
     else if(key==='report')editing=false;
-    else if(key==='fight'||key==='grid'){
+    else if(key==='grid'){
       busy=true;button.disabled=true;note='';
       const previous=stage.record?.attempts||0;
       try{
-        note=await transact(()=>g[key==='grid'?'weeklyGrid':'weeklyFight'](weekId,stageId,draft.formation,draft.army,draft.team));
+        note=await transact(()=>g.weeklyGrid(weekId,stageId,draft.formation,draft.army,draft.team));
         if((stageOf(currentWeek())?.record?.attempts||0)>previous){editing=false;dialog.scrollTop=0;}
         refresh();
       }catch{note='云端暂时未确认，请核对周战报后重试。';}

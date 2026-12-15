@@ -41,7 +41,7 @@ export function initShudao(game,actions){
     if(!dialog.open)return;
     const now=Date.now()+offset,available=sites(now),mission=game.state.mission;
     if(!Object.hasOwn(available,selected))selected='shu-bandits';
-    const target=available[selected],b=globalThis.SanguoBattle;
+    const b=globalThis.SanguoBattle,target=b.targets[selected];
     const key=Object.keys(available).join(',');
     if(nav.dataset.sites!==key){
       nav.dataset.sites=key;

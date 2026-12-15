@@ -207,7 +207,7 @@ export function initInterface() {
     if (state.owned.includes(inspectingHero)) return heroHall(inspectingHero);
     return details('武将名册','已收录 '+state.owned.length+' / '+heroes.length+' 名','flag')+
       '<button class="btn" type="button" data-open-grid>九宫演武 · 自由布阵</button>'+
-      '<button class="btn" type="button" data-expedition="open">出征武将</button><button class="btn" type="button" data-open-practice>双军演武 · 免费试用</button><button class="btn secondary" type="button" data-red-training>赤缨骑 · 回马再袭演练</button><button class="btn secondary" type="button" data-water-training>江东 · 横江火攻演练</button><p class="desc">武将可在军中领兵赚取战功，也能派驻设施加成生产。</p>'+
+      '<button class="btn" type="button" data-expedition="open">出征武将</button><p class="desc">武将可在军中领兵赚取战功，也能派驻设施加成生产。</p>'+
       (state.owned.length ? '<div class="hero-list">'+g.orderedOfficers().map(index=>{
         const hero=heroes[index];
         const active=state.stations[hero.station]===index;
@@ -509,7 +509,6 @@ export function initInterface() {
       const [form,army,team]=JSON.parse(decodeURIComponent(el.dataset.prepSource));
       const message=await g.savePreparation(form,army,team);
       if(message!=='横江备战草案已保存'){if(message)showMessage(message);return;}
-      document.querySelector('.red-lab[open]')?.close();
       openPreparation();return;
     }
     if(el.dataset.prep){
@@ -662,9 +661,9 @@ export function initInterface() {
     if (el.dataset.report!==undefined) {
       return openReport(Number(el.dataset.report),now);
     }
-    if (el.dataset.comparisonTrial!==undefined) return battle.openComparisonTrial(el);
+    if (el.dataset.comparisonTrial!==undefined) return battle.openComparisonTrial(el,r=>campaignView(r,null,()=>r));
     if (el.dataset.battle) {
-      if (['detail','red-watch','red-lab'].includes(el.dataset.battle)) return battle.openDetail(el);
+      if (['detail','red-watch'].includes(el.dataset.battle)) return battle.openDetail(el);
       if (el.dataset.battle==='camp') {
         selected='camp';
         return switchTab('build',true);
@@ -682,7 +681,7 @@ export function initInterface() {
       const before=state.mission;
       const message = await battle.control(el.dataset.battle,now,el.dataset.choice);
       const nextTarget=state.mission?.targetId;
-      if(el.dataset.battle==='deploy'&&state.mission!==before&&(Object.hasOwn(shudaoSites,nextTarget)||isCorridorDispatch(nextTarget)))corridor.open();
+      if(el.dataset.battle==='grid-march'&&state.mission!==before&&(Object.hasOwn(shudaoSites,nextTarget)||isCorridorDispatch(nextTarget)))corridor.open();
       if (message) {
         update(now);
         showMessage(message);
@@ -715,7 +714,11 @@ export function initInterface() {
   }
   buildMarkers();
   battle.buildMarkers();
-  if(!g.cloud)void transact(()=>{const changed=g.reconcile();if(g.settleBattle(combat.large||state.mission?.grid?g.clockNow():Date.now())||changed)update(Date.now());});
+  if(!g.cloud)void transact(()=>{
+    const changed=g.reconcile(),settled=g.settleBattle(g.clockNow());
+    if(!combat.large&&state.armyVersion===2)return location.reload();
+    if(changed||settled)update(Date.now());
+  });
   const missionTarget = globalThis.SanguoBattle.targets[state.mission?.targetId];
   if (missionTarget?.region || missionTarget?.archived) {
     battle.selectRegion(missionTarget.region);
@@ -745,6 +748,7 @@ export function initInterface() {
       }
     }else if(scheduled)void transact(()=>{
       const changed=g.reconcile(),result=g.settleBattle(combat.large||state.mission?.grid?serverNow:now);
+      if(!combat.large&&state.armyVersion===2)return location.reload();
       if(changed||result)update(now);
       if(result){showMessage(result);if(state.reports[0]?.outcome==='win')audio.effect('victory');}
     });

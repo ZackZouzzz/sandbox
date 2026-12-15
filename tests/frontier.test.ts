@@ -12,11 +12,12 @@ function game(){
 it('首战后按占地、升级、破关推进，旧档接续且只结算一次',()=>{
   const {g,boot,b}=game(),s=g.state
   expect(g.frontPlan()).toBeNull()
-  s.owned=[1,2];s.units.spear=s.wallet.troops=24
+  s.owned=[1,2,3];g.saveExpeditionTeam(0,s.owned);for(const i of s.owned)s.heroProgress[i]={level:5};s.units.spear=s.wallet.troops=4000
   let now=Date.now()
   function win(id:string){
     const form=Object.keys(b.formations).find(k=>b.formations[k].beats===b.targets[id].formation)
-    g.deploy(id,form,s.wallet.troops,now,()=>.41,{...s.units},s.owned)
+    g.marchGrid(id,form,{...s.units},s.owned,null,now)
+    g.issueGrid({start:s.mission.start,round:1,finish:true},s.mission.arrive)
     expect(g.frontPlan()?.action.op||'mission').toBe('mission')
     expect(s.mission.outcome).toBe('win')
     now=s.mission.end+1;expect(g.settleBattle(now)).toBeTruthy()

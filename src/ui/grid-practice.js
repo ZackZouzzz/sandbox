@@ -124,11 +124,10 @@ export function initGridPractice(campaign=false){
     last=now
     if(running())raf=requestAnimationFrame(tick)
   }
-  function open(sides){
+  function open(){
     if(modal.open)return
     document.body.append(modal)
-    if(sides)reset([gridDraft(0,sides.ally),gridDraft(1,sides.enemy)])
-    else if(!board)reset(drafts)
+    if(!board)reset(drafts)
     modal.showModal()
     resume()
   }
@@ -163,7 +162,7 @@ export function initGridPractice(campaign=false){
       const instance=board
       modal.showModal()
       if(report.outcome)board.show('result')
-      if(!report.outcome||!report.awards&&!report.weekly&&!report.wild)refresh=setInterval(()=>instance.syncResult(),800)
+      if(!report.outcome||!report.awards&&!report.weekly&&!report.wild&&!report.comparison)refresh=setInterval(()=>instance.syncResult(),800)
       resume()
     }
   }

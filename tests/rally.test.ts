@@ -2,18 +2,18 @@ import {expect,it} from 'vitest'
 import {openGame} from '../src/core/server-game'
 import {advance,deliver,newWorld,worldCommand,worldView} from '../src/server/wilds/world'
 
-const at=1000000,roll=()=>.43,army={spear:12,horse:0,bow:0,engineer:0},riders={spear:0,horse:12,bow:0,engineer:0}
+const at=1000000,roll=()=>.43,army={spear:1800,horse:0,bow:0,engineer:0},riders={spear:0,horse:1800,bow:0,engineer:0}
 function rig(kind='rebel'){
   const world=newWorld(at,roll),node=world.nodes.find((n:any)=>n.kind===kind)!
   if(kind==='chief'){node.status='idle';node.due=0}
   function role(){
-    const g=openGame(null);g.state.owned=[0];g.state.units={...army,horse:12};g.state.wallet.troops=24
+    const g=openGame(null);g.state.owned=[0,1,2];g.saveExpeditionTeam(0,g.state.owned);g.state.units={...army,horse:1800};g.state.wallet.troops=3600
     g.state.hunt={active:null,history:[],tokens:0,iron:0,scouts:{east:{ready:0,until:at+999999}}}
     return g
   }
   const roles=[role(),role(),role()]
   const cmd=(i:number,op:string,args:any[],t=at)=>worldCommand(world,'actor'+i,roles[i],op,args,t,roll)
-  const party=[node.id,node.generation,army,'square',[0]],join=[node.id,node.generation,riders,'crane',[0]]
+  const party=[node.id,node.generation,army,'square',[0,1,2]],join=[node.id,node.generation,riders,'crane',[0,1,2]]
   const view=(i:number)=>worldView(world,'actor'+i,roles[i],at,army,null)
   return {world,node,roles,cmd,party,join,view}
 }

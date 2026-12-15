@@ -1,3 +1,4 @@
+import {waterPlan} from './waterfront'
 import {towerOrder} from './journey-data'
 import {weeklyTactic} from './weekly-orders'
 import {formationEdge,terrainFor,signed} from './battle-strategy'
@@ -7,7 +8,7 @@ import {veteranMove,roundFormation} from './veterans'
 import {troops,count} from './grid-army'
 
 export const gridFormations=['wedge','crane','square']
-export const acceptsGrid=t=>!!t&&!t.archived&&!t.respawn&&!t.road&&!t.news
+export const acceptsGrid=t=>!!t&&!t.archived
 export function fieldArmy(s,side,force=0){
   const army={spear:0,horse:0,bow:0,engineer:0}
   for(const u of s.units)if(u.side===side&&(u.force||0)===force)army[u.type]+=u.hp
@@ -15,7 +16,7 @@ export function fieldArmy(s,side,force=0){
 }
 export function fieldRules(b,target,team,army,formation,bonus,pact){
   const terrain=terrainFor(target)||{name:'平原',note:'无额外地形修正',units:{},formations:{}}
-  const site={seal:target.seal,weekly:target.weekly,veteran:target.veteran,elite:!!target.elite,formation:target.formation,order:target.order}
+  const site={road:target.road,scale:target.scale,seal:target.seal,weekly:target.weekly,veteran:target.veteran,elite:!!target.elite,formation:target.formation,order:target.order}
   const formationNames=Object.fromEntries(gridFormations.map(k=>[k,b.formations[k].name]))
   const counters=Object.fromEntries(b.unitIds.map(k=>[k,b.unitTypes[k].beats]))
   return {terrain,formationNames,counters,formations:structuredClone(b.formations),site,formation,
@@ -29,7 +30,8 @@ export function fieldRound(s,force=0){
   const f=force===3?s.flankField:force?s.aidField:s.field,turn=s.round,army=fieldArmy(s,0,force),enemy=fieldArmy(s,1)
   const formation=f.formation,enemyFormation=roundFormation(f.site,turn)
   const tactic=tacticAt(f.land,turn,army)
-  const water=f.site.seal?towerOrder(s):f.site.weekly?weeklyTactic(f.site.weekly,turn,f.army,army,formation):
+  const ferry=waterPlan(f.site,f.site.road==='pickets'?army:f.army,formation)
+  const water=ferry&&turn>=ferry.first&&turn<=ferry.last?ferry:f.site.seal?towerOrder(s):f.site.weekly?weeklyTactic(f.site.weekly,turn,f.army,army,formation):
     f.site.veteran==='poxiao'&&turn===1&&count(army)>=count(enemy)?{label:'八百破晓',side:'enemy',percent:26,crew:'我军不占人数劣势，张辽抢攻'}:veteranMove(f.site,turn,f.army,army)
   const event=tactic?{label:tactic.name,side:tactic.side,met:tactic.blocked,percent:tactic.blocked?0:tactic.modifier,
     crew:troops[tactic.counter]+' '+tactic.count+'/'+tactic.total}:water
@@ -51,7 +53,7 @@ export function fieldRound(s,force=0){
   const wall=f.wall&&(turn===1||!s.units[13].hp)
   const fort=f.wall?(wall?'城墙减伤20%':'敌工兵破墙')+' · ':''
   return {multipliers,guard:bonuses.guard,enemyFormation,event,wall,
-    label:fort+f.terrain.name+' · 敌'+f.formationNames[enemyFormation]+(event?' · '+event.label+(event.met?(event.percent?'减至'+signed(event.percent):'已破'):event.percent?signed(event.percent):''):'')}
+    label:fort+f.terrain.name+' · 敌'+f.formationNames[enemyFormation]+(event?' · '+event.label+(event.met?(event.percent?signed(event.percent):'已破'):event.percent?signed(event.percent):''):'')}
 }
 export function fieldHit(s,mods,a,t,tags){
   const row=mods.multipliers[a.side][a.type]

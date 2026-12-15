@@ -13,7 +13,7 @@ function role(){
 }
 const finish=(m:any)=>({start:m.start,round:m.rounds.length+1,finish:true})
 const fire='weekly-fire',plan=riverPlans[fire]
-it('周首胜与经典共用，周内刷新、重发和跨周旧军令不会重复计分',()=>{
+it('周首胜限九宫，周内刷新、重发和跨周旧军令不会重复计分',()=>{
   const g=role(),s=g.state,{wood,elite}=s.wallet
   const args=[week,fire,plan.formation,plan.army,team]
   command(g,'weeklyGrid',[...args.slice(0,4),team.slice(0,2)],null,now)
@@ -25,13 +25,14 @@ it('周首胜与经典共用，周内刷新、重发和跨周旧军令不会重�
   const h=openGame(s)
   h.weeklyOrder(cmd,now+1)
   expect(h.eastWeek(now).battle.rounds).toHaveLength(1)
-  command(h,'weeklyFight',args,null,now+2)
+  expect(()=>command(h,'weeklyFight',args,null,now+2)).toThrow('未知指令')
   expect(h.eastWeek(now).cleared).toBe(0)
   const end=finish(m)
   command(h,'weeklyOrder',[end],null,now+3)
   command(h,'weeklyOrder',[end],null,now+4)
   expect(h.eastWeek(now).stages[fire].attempts).toBe(1)
-  command(h,'weeklyFight',args,null,now+5)
+  command(h,'weeklyGrid',args,null,now+5)
+  h.weeklyOrder(finish(h.eastWeek(now).battle),now+5)
   expect(h.eastWeek(now).stages[fire].attempts).toBe(2)
   expect(h.state.wallet).toMatchObject({wood:wood+60,elite:elite+1})
   command(h,'weeklyGrid',args,null,now+6)
@@ -72,8 +73,8 @@ for(const hp of [1,2,6,16]){
   it('共享军情剩 '+hp+' 人，九宫野战或约战的伤害、合报和归营守恒',()=>{
     const w=newWorld(now,roll),n=w.nodes.find((x:any)=>x.kind===(hp>6?'rebel':'raider'))
     n.hp=hp
-    const army={spear:8,horse:4,engineer:2,bow:4},party=[n.id,n.generation,army,'wedge',team],roles=[role(),role()]
-    for(const g of roles){g.state.units={...army};g.state.wallet.troops=18}
+    const army={spear:800,horse:400,engineer:200,bow:400},party=[n.id,n.generation,army,'wedge',team],roles=[role(),role()]
+    for(const g of roles){g.state.units={...army};g.state.wallet.troops=1800;g.saveExpeditionTeam(0,team)}
     const send=(i:number,op:string,args:unknown[])=>worldCommand(w,'actor'+i,roles[i],op,args,now,roll)
     const solo=hp===1
     if(solo)send(0,'wildDispatch',[...party,'attack',null,'grid'])

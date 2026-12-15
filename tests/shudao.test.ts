@@ -29,33 +29,36 @@ it('两账户共享营地、巡军 ETA 和首队归属，回营只结算一次',
   }
   try{
     const a=client(),b=client()
-    for(const c of [a,b]){await c('start');await c('work',['camp','spear'])}
+    for(const c of [a,b]){await c('start');await c('guideAct',['recruit']);const team=(await c('guideAct',['officers'])).state.owned;await c('saveExpeditionTeam',[0,team]);await c('work',['camp','spear'])}
     now+=10000
-    for(const c of [a,b]){expect((await c('work',['camp','spear'])).state.units.spear).toBe(8)}
-    const args=['shu-bandits','wedge',8,{spear:8,bow:0,horse:0,engineer:0},[]]
+    for(const c of [a,b]){expect((await c('work',['camp','spear'])).state.units.spear).toBe(500)}
+    const args=['shu-bandits','wedge',{spear:500,bow:0,horse:0,engineer:0},(await a('sync')).state.owned,null]
+    const other=[...args.slice(0,3),(await b('sync')).state.owned,null]
     const key=randomUUID()
-    const own=await a('deploy',args,key)
+    const own=await a('marchGrid',args,key)
     expect(own.state.mission.targetId).toBe('shu-bandits')
-    expect((await a('deploy',args,key)).state.mission).toEqual(own.state.mission)
-    const refused=await b('deploy',args)
-    expect(refused.state.mission).toBeNull();expect(refused.state.units.spear).toBe(8)
+    expect((await a('marchGrid',args,key)).state.mission).toEqual(own.state.mission)
+    const refused=await b('marchGrid',other)
+    expect(refused.state.mission).toBeNull();expect(refused.state.units.spear).toBe(500)
     const seen=await b('shudao')
     expect(seen.sites['shu-bandits'].state).toBe('claimed')
     expect(seen.marches.map((m:any)=>m.kind)).toEqual(['patrol','other'])
     expect(seen.marches[1]).not.toHaveProperty('owner')
     now=own.state.mission.arrive+1
     expect((await a('shudao')).sites['shu-bandits'].state).toBe('fight')
-    now=own.state.mission.end+1
+    const done=await a('issueGrid',[{start:own.state.mission.start,round:1,finish:true}])
+    expect((await b('shudao')).sites['shu-bandits'].state).toBe('cooldown')
+    now=done.state.mission.end+1
     const home=await a('sync')
     expect(home.state.reports[0].start).toBe(own.state.mission.start)
     expect((await a('sync')).state.wallet).toEqual(home.state.wallet)
     now=own.state.mission.battleEnd+90000
     // Align the next arrival with the patrol's occupation window.
     now=Math.ceil(now/80000)*80000+30000
-    expect((await b('deploy',args)).message).toContain('巡军')
+    expect((await b('marchGrid',other)).message).toContain('巡军')
     now+=25000
     expect((await b('shudao')).sites['shu-bandits'].state).toBe('idle')
-    expect((await b('deploy',args)).state.mission.targetId).toBe('shu-bandits')
+    expect((await b('marchGrid',other)).state.mission.targetId).toBe('shu-bandits')
   }finally{
     date.mockRestore();await new Promise<void>(resolve=>server.close(()=>resolve()))
     if(oldDir===undefined)delete process.env.SANGUO_TRIAL_DIR;else process.env.SANGUO_TRIAL_DIR=oldDir

@@ -47,14 +47,14 @@ it('主副将发羁绊，缺兵禁用，同兵种专精不叠加，推演显示�
   expect(activeEffects(wu,roster(12,0,0,4)).bonds[0].active).toBe(true)
   const team=['guan-yu','zhao-yun','lu-su'].map(index)
   game.state.owned=team;game.state.units=army
-  const target=b.targets.bandits,plan={army,formation:'wedge',team:team.slice(0,2)}
+  const target=b.targets.bandits,plan={army,formation:'wedge',team}
   const comparison=createLineupComparison(b)
   comparison.begin('test',plan)
   comparison.choose(1,plan)
   const {rows}=comparison.review(game,{id:'bandits',bonus:0,pact:null,target},{...plan,team:[team[2],...team.slice(0,2)]})
-  expect(rows[0].bondText).toMatch(/蜀汉五虎.*首回合攻防比 \+/)
+  expect(rows[0].bondText).toMatch(/蜀汉五虎.*全军攻击 \+/)
   expect(rows[1].bondText).toBe('无生效历史羁绊')
-  expect(openingHighlights(rows[0].report.strategy)).toEqual(['我军羁绊 · 蜀汉五虎 · 全军攻击 +8%'])
+  expect(rows[0].report.grid.opening.bonds[0][0].active).toBe(true)
 })
 
 it('军情按窗口轮换，资源与出征领取互斥，重读档不重复结算',()=>{
@@ -66,7 +66,7 @@ it('军情按窗口轮换，资源与出征领取互斥，重读档不重复结�
   expect(active.id).toBe('raid')
   game.state.wallet.wood=0
   expect(game.resolveNews('raid',active.slot,'stockade',raid)).toContain('不足')
-  game.state.wallet.wood=30
+  game.state.wallet.wood=300
   expect(game.resolveNews('raid',active.slot,'stockade',raid)).toContain('粮草 +42')
   const food=game.state.wallet.food
   game=initGame(io,false)
@@ -76,14 +76,14 @@ it('军情按窗口轮换，资源与出征领取互斥，重读档不重复结�
   const offer=game.militaryNews('town',merchant)
   expect(game.resolveNews(offer.id,offer.slot,'trade',merchant)).toContain('石料 +26')
   const visit=game.militaryNews('town',scholar)
-  game.state.wallet.wood=20
+  game.state.wallet.wood=200
   const elite=game.state.wallet.elite
   expect(game.resolveNews(visit.id,visit.slot,'banquet',scholar)).toContain('精英券 +1')
   expect(game.state.wallet.elite).toBe(elite+1)
-  game.state.units=roster(16);game.state.wallet.troops=16
+  game.state.units=roster(1600);game.state.wallet.troops=1600;game.state.owned=[0,1,2];game.saveExpeditionTeam(0,game.state.owned)
   const firstField=game.militaryNews('field',raid)
   expect(firstField.target).toBe('news-convoy')
-  game.deploy(firstField.target,'square',16,raid,()=>.5,roster(16),[])
+  game.marchGrid(firstField.target,'square',roster(1600),game.state.owned,null,raid)
   const mission=game.state.mission
   expect(mission.news.slot).toBe(firstField.slot)
   game=initGame(io,false)

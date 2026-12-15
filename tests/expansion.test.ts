@@ -48,14 +48,15 @@ describe('武将阵列',()=>{
    expect(resolveRound(team,{...c,turn:3},used).events.some(e=>e.name==='白马斩将')).toBe(false)
  })
  it('三级五级自动解锁，三将出战归营与回看只入账一次',()=>{
-   const g=boot();g.state.owned=[0,1,3];g.state.heroProgress[0]={level:5,skill:3,weapon:3,xp:0};g.state.units.spear=g.state.wallet.troops=24
+   const g=boot();g.state.owned=[0,1,3];g.state.heroProgress[0]={level:5,skill:3,weapon:3,xp:0};g.state.units.spear=g.state.wallet.troops=2400;g.saveExpeditionTeam(0,g.state.owned)
    expect(g.commandProfile(0).skills).toHaveLength(3);expect(g.commandProfile(1).skills).toHaveLength(1)
    const army={...g.state.units}
-   expect(g.deploy('bandits','wedge',24,0,()=>.5,army,[0,0])).toBe('')
-   expect(g.deploy('bandits','wedge',24,0,()=>.5,army,[0,1,3])).toBeTruthy()
+   expect(g.marchGrid('bandits','wedge',army,[0,0])).toBe('')
+   expect(g.marchGrid('bandits','wedge',army,[0,1,3])).toBeTruthy()
    const mission=g.state.mission;const b=(globalThis as any).SanguoBattle
-   const frames=b.battleTimeline(mission);expect(frames.some((f:any)=>f.caster==='关羽')).toBe(true)
+   g.issueGrid({start:mission.start,round:1,finish:true},mission.arrive)
+   const frames=mission.grid.frames;expect(mission.grid.opening.units[0].name).toBe(g.commandProfile(0).name)
    const re=boot();re.settleBattle(mission.end);const report=re.state.reports[0];expect(report.awards.map((a:any)=>a.xp)).toEqual([22,11,11]);expect(re.settleBattle(mission.end)).toBe('')
-   expect(b.battleTimeline(report)).toEqual(frames);expect(re.state.wallet.troops).toBe(mission.player)
+   expect(report.grid.frames).toEqual(frames);expect(re.state.wallet.troops).toBe(mission.player)
  })
 })

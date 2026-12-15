@@ -19,12 +19,8 @@ function retreat(w,m,at,text,reward={},from=m.to){
 }
 function report(m,target,at,random){
   // Shared fronts resolve at a single server timestamp. Only fight the remaining garrison.
-  // Interceptions still use the symmetric duel resolver and its mirrored reports.
-  let battle;
-  if(m.grid&&!target.opposition){
-    battle=campaignGrid(combat(),'bandits',target,m.formation,m.army,m.team,at,m.bonus,null);
-    if(!resolveGrid(battle,{start:at,round:1,finish:true},at))throw Error('野战军令未完成');
-  }else battle=combat().create(count(m.army),m.formation,'bandits',at,random,m.bonus,{...m.army},m.team,null,target);
+  const battle=campaignGrid(combat(),'bandits',target,m.formation,m.army,m.team,at,m.bonus,null);
+  if(!resolveGrid(battle,{start:at,round:1,finish:true},at))throw Error('野战军令未完成');
   battle.slot=m.slot;
   battle.encounter=target.tier;
   battle.wild={name:target.name,kind:target.kind||'野外遭遇',terrain:target.terrain};
@@ -42,14 +38,35 @@ function begin(w,m,n,at){
   if(n.status==='idle')n.status='locked';
   event(w,at,n,'第 '+m.no+' 路军抵达，准备接战');
 }
+// Re-index the recorded frames, never fight a second battle for the defender.
+function reverseDuel(fight,def){
+  const {opening,frames}=fight.grid;
+  const flip=id=>(id+7)%14,swap=rows=>rows.slice(7).concat(rows.slice(0,7));
+  const outcome=v=>v==='胜利'?'败北':v==='败北'?'胜利':v;
+  const label='平原 · 敌'+opening.field.formationNames[fight.formation];
+  const target={formation:fight.formation,defenders:fight.army,enemyBonus:opening.field.bonus,march:0,loot:{}};
+  const field=campaignGrid(combat(),'bandits',target,def.formation,def.army,def.team,fight.start,def.bonus,null).grid.opening.field;
+  const units=swap(opening.units).map(u=>({...u,side:1-u.side,id:flip(u.id)}));
+  return {opening:{...opening,units,field,bonds:opening.bonds.slice().reverse()},reward:{},frames:frames.map(f=>({
+    ...f,over:outcome(f.over),title:f.over?'战局已定 · '+outcome(f.over):f.title,
+    ...(f.field?{field:label,enemyFormation:fight.formation}:{}),
+    rows:swap(f.rows).map(row=>{
+      const status={};
+      for(const [key,v] of Object.entries(row[5]))status[key]={...v,source:flip(v.source)};
+      return [...row.slice(0,5),status];
+    }),
+    rest:f.rest.slice().reverse(),fx:f.fx.map(e=>({...e,a:flip(e.a),t:flip(e.t)})),
+    casts:f.casts.map(c=>({...c,id:flip(c.id)}))
+  }))};
+}
 function duel(w,m,def,n,at,random){
   const site={name:'截击第 '+def.no+' 路军',enemy:def.team[0]?.name||'敌方军阵',troops:count(def.army),formation:def.formation,
     defenders:def.army,opposition:def.team,enemyBonus:def.bonus,loot:{},march:0};
   const fight=report(m,site,at,random);fight.duel=true;m.reports.push(fight);
   const reverse=event=>({...event,side:event.side==='enemy'?'ally':'enemy'});
   const rounds=fight.rounds.map(r=>({...r,player:r.enemy,enemy:r.player,playerUnits:r.enemyUnits,enemyUnits:r.playerUnits,
-    playersLost:r.enemiesLost,enemiesLost:r.playersLost,effects:r.effects.map(reverse),hits:r.hits.map(reverse),caps:[]}));
-  def.reports.push({...fight,slot:def.slot,formation:def.formation,commander:def.team[0]||null,team:def.team,alliance:alliance(def.team),
+    playersLost:r.enemiesLost,enemiesLost:r.playersLost,effects:r.effects.map(reverse),field:'平原 · 敌'+combat().formations[fight.formation].name,enemyFormation:fight.formation}));
+  def.reports.push({...fight,grid:reverseDuel(fight,def),slot:def.slot,formation:def.formation,commander:def.team[0]||null,team:def.team,alliance:alliance(def.team),
     wild:{name:'迎击第 '+m.no+' 路军',kind:'野外截击'},opponent:{name:m.team[0]?.name||'截击军阵',formation:m.formation,troops:fight.count,team:m.team},
     army:fight.enemyArmy,enemyArmy:fight.army,count:site.troops,player:fight.enemy,enemy:fight.player,
     outcome:{win:'loss',draw:'draw',loss:'win'}[fight.outcome],playerUnits:rounds[rounds.length-1].playerUnits,rounds});
@@ -180,20 +197,19 @@ export function worldCommand(w,who,game,op,args,now,random=Math.random){
   }
   const rally=op==='wildInvite'||op==='wildJoin';
   const [id,generation,army,form,ids]=args,n=byId(w,id);
-  const grid=args[op==='wildInvite'?5:op==='wildJoin'?6:7]==='grid';
   const intent=op==='wildInvite'?undefined:args[5],opponent=rally?undefined:args[6];
-  if(grid&&ids?.length!==3)return '九宫野战需要三名武将';
+  if(s.armyVersion!==2||!Array.isArray(ids)||ids.length!==3||game.field.slotFor(ids)<0)return '九宫野战需要已保存的三人编队';
   const host=op==='wildJoin'&&findInvitation(w,intent);
   if(op==='wildJoin'&&(!host||host.id!==h.invitation||host.node!==id||host.generation!==generation||host.who===who))return '约战已变，请重新核对约战码';
   if(!n||n.generation!==generation||n.status==='cooldown'||!sight(h,n,now,w,who))return '军情已变，请重新侦察';
-  if(s.armyVersion===2){
+  {
     const reserved=Object.values(h.reservations||{});
     if(reserved.some(p=>p.node===id))return '已派队讨伐此营，请改选目标';
     if(rally&&reserved.some(p=>p.rally))return '已有约战，请先完成该约战';
     const reason=game.field.orderBlock(id,ids,army);
     if(reason)return reason;
-  }else if(h.active||s.mission)return '已有部队在外';
-  if(!validParty(game,army,form,ids))return '请核对编队，至少需要 '+(n.large?300:6)+' 名士兵';
+  }
+  if(!validParty(game,army,form,ids))return '请核对编队，至少需要 300 名士兵';
   if(count(army)>game.commandLimit(ids))return '超过统兵上限，'+game.commandText(ids);
   if(n.rally)return '该营已由双军接战';
   if(rally&&!canAssemble(w,n))return '该营已有来军或余敌不足两人，请另选目标';
@@ -205,7 +221,7 @@ export function worldCommand(w,who,game,op,args,now,random=Math.random){
   if(s.wallet.food<r.cost)return '行粮不足';
   if(host&&n.deadline&&n.deadline<=now+Math.max(r.travel,host.fullTravel)+4000)return '首领即将撤离，来不及合击';
   const no=++w.serial,key='m'+no,full=plan(n,army,now);
-  w.marches[key]={id:key,no,who,grid,node:id,generation,phase:'march',intent,opponent,army:{...army},initial:{...army},initialCount:count(army),
+  w.marches[key]={id:key,no,who,grid:true,node:id,generation,phase:'march',intent,opponent,army:{...army},initial:{...army},initialCount:count(army),
     team:ids.map(game.commandProfile),town:s.levels.town,formation:form,bonus:Object.keys(s.campaign).length*.05,reports:[],
     ...r,start:now,arrive:now+r.travel,due:now+r.travel,fullTravel:full.travel,fullLength:lengthOf(full.path)};
   s.wallet.food-=r.cost;

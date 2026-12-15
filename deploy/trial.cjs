@@ -17,7 +17,7 @@ const engine = require('./engine/game.cjs');
 const directory = process.env.SANGUO_TRIAL_DIR || path.join(__dirname,'trial-accounts');
 const corridor=require('./corridor.cjs');
 const identity=require('./identity.cjs');
-const sizes={saveLoadout:3,issueField:6,defendPost:1,recallPost:1,mobilize:0,enqueue:2,refill:0,heal:0,retrain:3,startJourney:4,journeyOrder:1,wearRelic:2,marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,weeklyGrid:5,weeklyOrder:1,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
+const sizes={saveLoadout:3,issueField:6,defendPost:1,recallPost:1,enqueue:2,refill:0,heal:0,retrain:3,startJourney:4,journeyOrder:1,wearRelic:2,marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyGrid:5,weeklyOrder:1,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
 const starts=new Map();
 const random=()=>crypto.randomBytes(4).readUInt32BE(0)/4294967296;
 function reply(res,status,data,headers){
@@ -27,8 +27,8 @@ function reply(res,status,data,headers){
 function valid(op,a){
   if(!Object.prototype.hasOwnProperty.call(sizes,op)||!Array.isArray(a))return false;
   const gridHunt=['wildDispatch','wildJoin','wildInvite'].includes(op)&&a.length===sizes[op]+1&&a[sizes[op]]==='grid';
-  if(gridHunt&&(!Array.isArray(a[4])||a[4].length!==3))return false;
-  if(a.length!==sizes[op]&&!gridHunt&&!(op==='deploy'&&a.length===6&&a[0]==='sanying'&&['volley','fire','wall'].includes(a[5])))return false;
+  if(['wildDispatch','wildJoin','wildInvite','weeklyGrid','startConvoy'].includes(op)&&(!Array.isArray(a[4])||a[4].length!==3))return false;
+  if(a.length!==sizes[op]&&!gridHunt)return false;
   const idx=x=>Number.isInteger(x)&&x>=0&&x<20;
   const str=x=>typeof x==='string'&&/^[a-z][a-z0-9-]{0,39}$/.test(x);
   const unit=x=>['spear','bow','horse','engineer'].includes(x);
@@ -53,9 +53,9 @@ function valid(op,a){
     return order(cmd,0)&&(cmd.aid===undefined||op==='issueGrid'&&order(cmd.aid,14))&&
       (cmd.flank===undefined||op==='issueGrid'&&cmd.aid&&order(cmd.flank,21));
   }
-  if(op==='deploy'||op==='startConvoy')return str(a[0])&&str(a[1])&&Number.isInteger(a[2])&&a[3]&&
+  if(op==='startConvoy')return str(a[0])&&str(a[1])&&Number.isInteger(a[2])&&a[3]&&
     Object.keys(a[3]).length===4&&['spear','horse','engineer','bow'].every(k=>Number.isInteger(a[3][k])&&a[3][k]>=0)&&Array.isArray(a[4])&&a[4].every(idx);
-  if(op==='weeklyFight'||op==='weeklyGrid')return Number.isSafeInteger(a[0])&&['weekly-fire','weekly-cables','weekly-landing'].includes(a[1])&&['wedge','square','crane'].includes(a[2])&&validArmy(a[3])&&Array.isArray(a[4])&&a[4].length<=3&&a[4].every(idx);
+  if(op==='weeklyGrid')return Number.isSafeInteger(a[0])&&['weekly-fire','weekly-cables','weekly-landing'].includes(a[1])&&['wedge','square','crane'].includes(a[2])&&validArmy(a[3])&&Array.isArray(a[4])&&a[4].length<=3&&a[4].every(idx);
   if(op==='choosePreparationTeam')return Number.isSafeInteger(a[0])&&a[0]>0&&Number.isInteger(a[1])&&a[1]>=0&&a[1]<5;
   if(op==='saveExpeditionTeam')return Number.isInteger(a[0])&&a[0]>=0&&a[0]<5&&Array.isArray(a[1])&&(a[1].length===0||a[1].length===3&&a[1].every(idx));
   if(op==='resolveNews')return str(a[0])&&Number.isSafeInteger(a[1])&&str(a[2]);
@@ -113,16 +113,28 @@ function handle(req,res,body){
     const limit=starts.get(ip)||{time:now,count:0};if(limit.count>=12)return reply(res,429,{error:'稍后再创建试玩账户'});
     limit.count++;starts.set(ip,limit);
     const token=crypto.randomBytes(32).toString('hex');file=filename(token);
-    const game=engine.openGame(null,body.armyVersion===2);game.reconcile();
+    const game=engine.openGame(null);game.reconcile();
     record={roleId:identity.roleId(file),state:game.state,revision:0,receipts:[]};store(file,record);
     return reply(res,200,present(record),identity.cookie(req,token));
   }
   const owner=path.basename(file);
   if(body.op==='shudao')return reply(res,200,engine.corridorSnapshot(corridor.slots(folder),owner,Date.now()));
-  const migrating=record.state.economyVersion!==1;
+  // Settle returning patrols against their original world before converting the ledger.
+  if(record.state.armyVersion!==2&&record.state.hunt&&record.state.hunt.active){
+    const previousWorld=corridor.world(folder,record.state.armyVersion);
+    if(previousWorld){
+      const original=engine.openGame(record.state);
+      const advanced=engine.advance(previousWorld,Date.now(),random);
+      const returned=engine.deliver(previousWorld,owner,original);
+      if(returned){record.state=original.state;record.revision++;}
+      if(returned||advanced)corridor.commit(folder,file,record,null,store,previousWorld);
+    }
+  }
+  const priorVersion=record.state.armyVersion;
   const game=engine.openGame(record.state);
   const awaitingGrid=game.field.attacks().filter(m=>m.grid&&!m.outcome);
   const earned=game.reconcile(), settled=game.settleBattle();
+  const migrating=record.state.economyVersion!==1||priorVersion!==game.state.armyVersion;
   record.state=game.state;
   if(earned||settled||migrating||awaitingGrid.some(m=>m.outcome)){record.revision++;store(file,record);}
   const isView=body.op==='wildView',wildOp=['wildInvite','wildJoin','wildLocate','wildCancel','wildScout','wildTrade','wildDispatch'].includes(body.op);
@@ -146,13 +158,17 @@ function handle(req,res,body){
   const receipt=record.receipts.find(entry=>entry.id===body.id);
   if(receipt)return reply(res,200,present(record,receipt.message));
   if(body.revision!==record.revision)return reply(res,409,present(record,'进度已更新，请核对后再操作'));
-  const target=body.op==='deploy' && Object.hasOwn(engine.shudaoSites,body.args[0]) && engine.shudaoSites[body.args[0]];
-  const slots=target && corridor.slots(folder);
-  const blocked=target && engine.departureBlock(body.args[0],slots,now,target.march);
-  if(body.op==='mobilize'&&world&&world.nodes.some(n=>n.contributions[owner]))return reply(res,200,present(record,'仍有野战贡献待结算，请结算后再切换'));
+  const launch=body.op==='marchGrid';
+  const prior=body.op==='issueGrid'&&game.field.attacks().find(m=>m.start===body.args[0].start&&!m.outcome);
+  const site=launch?body.args[0]:prior&&prior.targetId;
+  const target=site&&Object.hasOwn(engine.shudaoSites,site)&&engine.shudaoSites[site];
+  const slots=target&&corridor.slots(folder);
+  const blocked=launch&&target&&engine.departureBlock(site,slots,now,target.march);
+  const previous=game.state.mission;
   const msg=wildOp?engine.worldCommand(world,owner,game,body.op,body.args,now,random):blocked||engine.command(game,body.op,body.args,random,now)||'';
-  const m=game.state.mission;
-  const reserved=target&&!blocked&&msg&&m&&m.targetId===body.args[0]&&m.start===now;
+  const m=launch?game.state.mission:prior;
+  const reserved=target&&!blocked&&msg&&m&&m.targetId===site&&(launch?previous!==m:
+    m.outcome&&slots[site]&&slots[site].owner===owner&&slots[site].start===m.start);
   if(reserved)slots[m.targetId]={owner,start:m.start,targetId:m.targetId,arrive:m.arrive,battleEnd:m.battleEnd,end:m.end,until:m.battleEnd+(m.outcome==='win'?target.respawn:4000)};
   record.state=game.state;record.revision++;
   record.receipts.push({id:body.id,op:body.op,message:msg});

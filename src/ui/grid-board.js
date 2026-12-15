@@ -1,3 +1,4 @@
+import {roadResult} from '../core/systems/grain-road'
 import {fieldNote} from './field-desk'
 import {lossNote} from './muster'
 import {relicText,seals} from '../core/systems/journey-data'
@@ -456,7 +457,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       <p>先点我军一格，再点空格移动或点另一队交换。开战前不限次数，之后每轮可换一次。也可拖动布阵。</p>
       <p><b>每轮选一将出招</b>，下轮该将休整。仅剩一将时可连续施法。赵云沿自身所在一路贯穿，关羽横扫最近一排，周瑜点选敌格火攻相邻四格。</p>
       <p><b>兵团自动协战</b>。前排矛兵使本路后方受到的贯穿伤害减半，同路矛兵还可截骑反击。骑兵绕后，弓兵追射残兵。工兵使正后方一格减伤 45%，对敌方工兵额外造成 65% 伤害。</p>
-      <p>同阶段双方同时出手。击溃全军或第八轮后余兵多者获胜。${mission?.journey?'单人征途借兵，不扣库存。每轮自动保存，首胜奖励仅发放一次。':mission?.weekly?'周战役借兵，不扣库存。每轮自动保存，周一零点轮换。':mission?.wild?'野战由双方编队在服务器自动交锋。':mission?'正式出征按实扣兵，军令提交后自动保存。抵达五分钟后未完成的回合将托管。':'演武借兵，不扣库存、不发奖励。刷新后重开。'}</p><p>亲卫也计入总兵力。适配兵种使战法伤害提高 15%，满足武将特长再提高 25%。详见上方武将信息。</p>`
+      <p>同阶段双方同时出手。击溃全军或第八轮后余兵多者获胜。${mission?.journey?'单人征途借兵，不扣库存。每轮自动保存，首胜奖励仅发放一次。':mission?.weekly?'周战役借兵，不扣库存。每轮自动保存，周一零点轮换。':mission?.comparison?'托管推演不扣兵粮、不发奖励。':mission?.wild?'野战由双方编队在服务器自动交锋。':mission?'正式出征按实扣兵，军令提交后自动保存。抵达五分钟后未完成的回合将托管。':'演武借兵，不扣库存、不发奖励。刷新后重开。'}</p><p>亲卫也计入总兵力。适配兵种使战法伤害提高 15%，满足武将特长再提高 25%。详见上方武将信息。</p>`
 
     if(which==='result'){
       const ownLoss=combinedLoss(),delta=compare?compare.loss-ownLoss:0
@@ -466,6 +467,8 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         html+=treasure?'<p><b>首胜 · '+treasure.name+'</b>　'+relicText(treasure)+'<br>精英券 +'+receipt.loot.elite+
           (receipt.awards.length?' · 参战自有武将各得战功 +'+receipt.awards[0].xp:'')+'</p>':'<p>借兵不扣库存 · 本场无新增首胜奖励</p>'
         html+='<div class="actions">'+button('leave',treasure?'查看掉落与后续':'返回征途',true)+'</div>'
+      }else if(receipt?.comparison){
+        html+='<p>方案 '+receipt.comparison+' · 九宫托管推演，不消耗兵粮，不发放奖励。</p>'
       }else if(receipt?.weekly){
         const earned=Object.entries(receipt.weeklyReward||{}).map(([k,v])=>globalThis.Sanguo.resources[k][0]+' +'+v)
         html+='<p><b>江东周战役</b> · 借兵不扣库存<br>'+(earned.length?'本周首胜 · '+earned.join('　'):'本场无新增首胜奖励')+'</p>'
@@ -475,6 +478,8 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         const reward=Object.entries(receipt.loot).map(([k,v])=>globalThis.Sanguo.resources[k][0]+' +'+v).join('　')
         html+='<p id="grid-receipt"><b>'+(awards||receipt.wild?receipt.defense?'已结算':'已归营':receipt.defense?'整军结算中':'归营后结算')+'</b> · '+(receipt.wild?.name||receipt.conquest||'九宫出征')+(receipt.grid.timeout?' · 超时托管':'')+
           (reward?'<br>'+reward:'')+(awards&&!receipt.defense&&!receipt.aid?.joinedRound?'<br>战功　'+awards:'')+'</p>'+fieldNote(receipt)
+        if(receipt.road)html+='<p>'+roadResult(receipt)+'</p>'
+        if(receipt.convoy&&awards)html+='<p>护运返粮 '+receipt.convoy.refund+' / '+receipt.convoy.deposit+'，已计入物资</p>'
         if(receipt.defense||receipt.aid?.joinedRound){
           const forces=[receipt,...[receipt.aid,receipt.flank].filter(r=>r?.joinedRound)]
           html+='<section class="joint-ledger" aria-label="各队战功与伤亡">'+forces.map((r,i)=>

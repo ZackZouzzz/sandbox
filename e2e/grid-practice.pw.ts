@@ -56,17 +56,20 @@ test('九宫演武 · 双军配兵、换位、回放及战损对比不写入正�
   expect(errors).toEqual([])
 })
 
-test('原演武编队可直接带入，包含非满编的敌军',async({page})=>{
+test('武将页只开放九宫演武，可直接调整非满编敌军',async({page})=>{
   await page.goto('/')
   await page.locator('#tab-heroes').click()
-  await page.locator('[data-open-practice]').click()
-  await page.locator('[data-drill=side][value=enemy]').click()
-  await page.locator('[data-seat="0"]').selectOption('lu-bu')
-  await page.locator('[data-drill=minus][value=spear]').click()
-  await page.locator('[data-drill=grid]').click()
+  await expect(page.locator('[data-open-practice],[data-red-training],[data-water-training]')).toHaveCount(0)
+  await page.locator('[data-open-grid]').click()
+  await page.locator('#edit').click()
+  await page.locator('[data-action=side-1]').click()
+  await page.locator('#hero-0').selectOption('lu-bu')
+  const spear=page.locator('#army-spear')
+  await spear.selectOption(String(Number(await spear.inputValue())-5))
+  await page.locator('[data-action=apply]').click()
   await expect(page.locator('#g-foe')).toContainText('吕布军95')
   await page.locator('#leave').click()
-  await expect(page.locator('[data-drill=fight]')).toBeVisible()
+  await expect(page.locator('[data-open-grid]')).toBeVisible()
 })
 
 test('等级与羁绊预览、手动留怒、双绝技同放与指定回看',async({page})=>{
