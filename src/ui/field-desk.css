@@ -20,3 +20,12 @@
 #realm-map .battle-map[data-column][data-phase=fight] .army-pin:not(.convoy-cart){background:#852a1b}
 .field-stem{position:absolute;transform-origin:0 50%;height:1px;background:var(--flag);box-shadow:0 1px 2px #332512}
 .field-stem:before{content:"";background:var(--flag);border-radius:50%;border:1px solid #302b20;position:absolute;top:-4px;left:-4px;width:7px;height:7px}
+
+.fort-alert{display:flex;justify-content:space-between;align-items:center;gap:4px;background:linear-gradient(90deg,#60291a,#41271d);border-left:3px solid #ffb35b;color:#ffdf9e;padding:7px 8px;margin:2px 0 6px;font-size:14px}
+.fort-alert small,.watch-delay{display:block;font-size:12px;color:#e7d4af;margin-top:4px}
+.fort-alert button{flex:none;font:inherit;font-weight:bold;background:linear-gradient(#ffe7ae,#d9a658);border:1px solid #ffe2a8;border-radius:5px;color:#392315;min-height:44px;padding:6px 10px}
+#realm-map .battle-map[data-column]:is([data-phase=defend],[data-phase=alert]) .army-pin:not(.convoy-cart){background:#812819;color:#ffe2ae;border:1px solid #eabd73;box-shadow:0 0 0 3px #76221177,0 0 10px #ffbd6d}
+.battle-map:is([data-phase=post],[data-phase=alert],[data-phase=defend],[data-phase=settling]) line{display:none}
+
+#fort-news:not([hidden]){width:100%;min-height:44px;border:1px solid #b98548;border-radius:6px;background:linear-gradient(95deg,#6f2718,#402219);color:#ffe1aa;font-weight:bold;font-size:14px;padding:7px 10px;cursor:pointer}
+#fort-news[data-watch=fort]{background:linear-gradient(95deg,#802519,#592917)}

@@ -17,7 +17,7 @@ const engine = require('./engine/game.cjs');
 const directory = process.env.SANGUO_TRIAL_DIR || path.join(__dirname,'trial-accounts');
 const corridor=require('./corridor.cjs');
 const identity=require('./identity.cjs');
-const sizes={saveLoadout:3,issueField:6,recallPost:1,mobilize:0,enqueue:2,refill:0,heal:0,retrain:3,startJourney:4,journeyOrder:1,wearRelic:2,marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,weeklyGrid:5,weeklyOrder:1,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
+const sizes={saveLoadout:3,issueField:6,defendPost:1,recallPost:1,mobilize:0,enqueue:2,refill:0,heal:0,retrain:3,startJourney:4,journeyOrder:1,wearRelic:2,marchGrid:5,issueGrid:1,choosePreparationTeam:2,saveExpeditionTeam:2,resolveNews:3,weeklyFight:5,weeklyGrid:5,weeklyOrder:1,wildInvite:5,wildJoin:6,wildLocate:1,wildCancel:1,crossingOrder:1,savePreparation:3,adjustPreparation:2,confirmPreparation:1,collectPreparation:2,trainPreparation:2,wildScout:1,wildTrade:1,wildDispatch:7,startConvoy:5,chooseBridge:1,draw:2,exchange:3,work:2,deploy:5,collectSupply:0,upgrade:1,develop:2,station:1,frontPreference:1,guideAct:1,finishGuide:0,showRecovery:1,claimExpedition:1,chooseRegionPact:2};
 const starts=new Map();
 const random=()=>crypto.randomBytes(4).readUInt32BE(0)/4294967296;
 function reply(res,status,data,headers){
@@ -36,7 +36,7 @@ function valid(op,a){
   const loadout=(slot,formation,army)=>idx(slot)&&slot<5&&['wedge','crane','square'].includes(formation)&&validArmy(army);
   if(op==='issueField')return ['post','aid'].includes(a[0])&&str(a[1])&&loadout(a[2],a[3],a[4])&&Number.isSafeInteger(a[5]);
   if(op==='saveLoadout')return loadout(a[0],a[1],a[2]);
-  if(op==='recallPost')return Number.isSafeInteger(a[0])&&a[0]>0;
+  if(op==='recallPost'||op==='defendPost')return Number.isSafeInteger(a[0])&&a[0]>0;
   if(op==='enqueue')return unit(a[0])&&amount(a[1]);
   if(op==='retrain')return unit(a[0])&&unit(a[1])&&amount(a[2]);
   if(op==='wearRelic')return idx(a[0])&&(a[1]===null||str(a[1]));
@@ -50,7 +50,8 @@ function valid(op,a){
     if(cmd.finish===true)return true;
     const order=(o,first)=>o&&Array.isArray(o.slots)&&o.slots.length===7&&o.slots.every(Number.isInteger)&&
       (o.id===null||Number.isInteger(o.id)&&o.id>=first&&o.id<first+3)&&Number.isInteger(o.aim)&&typeof o.ultimate==='boolean';
-    return order(cmd,0)&&(cmd.aid===undefined||op==='issueGrid'&&order(cmd.aid,14));
+    return order(cmd,0)&&(cmd.aid===undefined||op==='issueGrid'&&order(cmd.aid,14))&&
+      (cmd.flank===undefined||op==='issueGrid'&&cmd.aid&&order(cmd.flank,21));
   }
   if(op==='deploy'||op==='startConvoy')return str(a[0])&&str(a[1])&&Number.isInteger(a[2])&&a[3]&&
     Object.keys(a[3]).length===4&&['spear','horse','engineer','bow'].every(k=>Number.isInteger(a[3][k])&&a[3][k]>=0)&&Array.isArray(a[4])&&a[4].every(idx);

@@ -149,11 +149,15 @@ export function initGridPractice(campaign=false){
   if(campaign){
     $('edit').textContent='军情'
     $('edit').onclick=()=>board.show('intel')
-    return (report,send,current,onExit)=>{
+    return (report,send,current,onExit,aid)=>{
       if(modal.open)return
       afterClose=onExit
       const session={report,send,current,close:()=>modal.close(),resume,alive:()=>modal.open&&board===instance}
-      shadow.querySelector('header h2').textContent=report.outcome?'九宫战报':(report.weekly||report.journey)?report.practice.name:'九宫出征'
+      if(aid){
+        session.canAid=aid.available
+        session.reinforce=()=>{afterClose=aid.open;modal.close()}
+      }
+      shadow.querySelector('header h2').textContent=report.defense?(report.outcome?'守城战报':'九宫守城'):report.outcome?'九宫战报':(report.weekly||report.journey)?report.practice.name:'九宫出征'
       document.body.append(modal)
       reset(null,session)
       const instance=board

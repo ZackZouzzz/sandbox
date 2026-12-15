@@ -6,15 +6,21 @@ export const gridVersion='grid-2'
 export const Formation = (() => {
   // Index by depth * 3 + lane. Each side's front row faces the opponent.
   const depth=p=>Math.floor(p/3),lane=p=>p%3
-  // Stable seats: main 0..6, enemy 7..13, relief 14..20. Each has its own board.
+  // Stable seats: main 0..6, enemy 7..13, relief 14..20, extra defenders 21..27. Each has its own board.
   const army=(s,side,force)=>s.units.filter(u=>u.side===side&&u.hp>0&&(force==null||(u.force||0)===force))
   const at=(s,side,p,force=0)=>army(s,side,force).find(u=>u.slot===p)
   const strength=(s,force)=>army(s,0,force).reduce((n,u)=>n+u.hp,0)
   function front(s){
+    if(s.flankRound){
+      const live=[3,0,2].filter(i=>strength(s,i))
+      return live[(s.round-s.flankRound)%live.length]??0
+    }
     if(!s.joinedRound||!strength(s,2))return 0
     return !strength(s,0)||(s.round-s.joinedRound)%2===0?2:0
   }
-  const freeMove=(s,force)=>s.round===(force?s.joinedRound:1)
+  const forces=s=>s.flankRound?[0,2,3]:s.joinedRound?[0,2]:[0]
+  const moveFlag=force=>force===3?'flankMoved':force?'aidMoved':'moved'
+  const freeMove=(s,force)=>s.round===(force===3?s.flankRound:force?s.joinedRound:1)
   const total=(s,side)=>army(s,side).reduce((n,u)=>n+u.hp,0)
   const valid=slots=>Array.isArray(slots)&&slots.length===7&&new Set(slots).size===7&&slots.every(p=>Number.isInteger(p)&&p>=0&&p<9)
   function create(drafts,slots=drafts.map(d=>d.slots??layouts[d.layout].slots)){
@@ -28,7 +34,7 @@ export const Formation = (() => {
     return {version:gridVersion,round:1,over:false,moved:false,rest:[null,null],bonds,units}
   }
   function move(s,from,to,side=0,force=0){
-    const u=at(s,side,from,force),flag=force?'aidMoved':'moved'
+    const u=at(s,side,from,force),flag=moveFlag(force)
     if(!u||s.over||from===to||!Number.isInteger(to)||to<0||to>8||!freeMove(s,force)&&(side||s[flag]))return false
     const v=s.units.find(t=>t.side===side&&(t.force||0)===force&&t.slot===to)
     if(v)v.slot=from
@@ -105,13 +111,16 @@ export const Formation = (() => {
         Number.isInteger(o.aim)&&o.aim>=0&&o.aim<=8&&targets(s,u,o.aim).length>0
     }
     if(!legal(choice,0)||(s.joinedRound?!legal(choice.aid,2):choice.aid!==undefined))return []
+    if(s.flankRound?!legal(choice.flank,3):choice.flank!==undefined)return []
     const orders=[choice,order(s,1)]
     if(s.joinedRound)orders.push(choice.aid)
+    if(s.flankRound)orders.push(choice.flank)
     const events=[]
     const mods=s.field?fieldRound(s):null
     const relief=s.joinedRound?fieldRound(s,2):null
+    const flank=s.flankRound?fieldRound(s,3):null
     function record(title,fx=[],casts=[]){
-      events.push({title,round:s.round,fx,casts,snap:structuredClone(s),...(mods&&title==='列阵'?{field:mods.label,...(relief?{aidField:relief.label,aidEvent:relief.event}:{}),event:mods.event,enemyFormation:mods.enemyFormation}:{})})
+      events.push({title,round:s.round,fx,casts,snap:structuredClone(s),...(mods&&title==='列阵'?{field:mods.label,...(flank?{flankField:flank.label,flankEvent:flank.event}:{}),...(relief?{aidField:relief.label,aidEvent:relief.event}:{}),event:mods.event,enemyFormation:mods.enemyFormation}:{})})
     }
     record('列阵')
     s.rest=orders.map(o=>s.units[o.id]?.i??null)
@@ -140,9 +149,13 @@ export const Formation = (() => {
         const add=(a,t,n,note,reduction=1)=>{
           const tags=note?[note]:[]
           if(mods){
-            const factors=(a.force||t.force)?relief:mods
+            const force=a.force||t.force
+            const factors=force===3?flank:force?relief:mods
             n*=fieldHit(s,factors,a,t,tags)
-            if(a.side)reduction*=1-factors.guard
+            if(a.side){
+              reduction*=1-factors.guard
+              if(factors.wall){reduction*=.8;tags.push('城墙减伤20%')}
+            }
           }
           const relic=a.relic,armor=t.relic
           if(relic&&(relic.stat==='attack'||relic.stat==='opening'&&s.round===1||
@@ -197,7 +210,7 @@ export const Formation = (() => {
     wave('战法',orders)
     for(const [title,ids] of [['弓骑突袭',[4,5]],['枪工推进',[3,6]]]){
       if(!total(s,0)||!total(s,1))break
-      wave(title,ids.flatMap(i=>s.joinedRound?[{id:i},{id:i+7},{id:i+14}]:[{id:i},{id:i+7}]))
+      wave(title,ids.flatMap(i=>orders.map((_,side)=>({id:i+side*7}))))
     }
     const fires=s.units.filter(t=>t.hp&&t.status.burn).map(t=>{
       const a=t.status.burn.source
@@ -215,8 +228,8 @@ export const Formation = (() => {
   }
   function next(events){
     const s=structuredClone(events.at(-1).snap)
-    if(!s.over){s.round++;s.moved=false;if(s.joinedRound)s.aidMoved=false;nextTurn(s)}
+    if(!s.over){s.round++;s.moved=false;if(s.joinedRound)s.aidMoved=false;if(s.flankRound)s.flankMoved=false;nextTurn(s)}
     return s
   }
-  return {front,strength,freeMove,layouts,create,assemble,move,army,at,total,available,depth,lane,range,skill,targets,bestAim,order,autoOrder,play,next}
+  return {front,strength,forces,moveFlag,freeMove,layouts,create,assemble,move,army,at,total,available,depth,lane,range,skill,targets,bestAim,order,autoOrder,play,next}
 })()

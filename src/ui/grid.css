@@ -367,3 +367,15 @@ header button#edit[hidden]{display:none}
 .joint-ledger>div+div{border-color:#83d1be}
 #g-body .joint-ledger p{margin:5px 0}
 #g-body .joint-ledger .hint{color:#bdc8bb;font-size:13px}
+
+#g-siege:not([hidden]){display:flex;width:min(96%,580px);align-self:center;justify-content:space-between;align-items:center;padding:2px 7px;margin:0 0 4px;background:linear-gradient(100deg,#431f18ec,#1b251fee);border-block:1px solid #be985b;font-size:13px;color:#ffdda6;min-height:29px}
+#g-siege button{color:#18271c;font-size:14px;font-weight:bold;min-height:44px;min-width:60px;padding:2px 10px;background:linear-gradient(#ffe3a2,#cc9752);border:1px solid #ffda93;border-radius:4px}
+#g-forces.trio button{display:grid;grid-template-columns:auto auto;justify-content:center;align-content:center;white-space:nowrap;font-size:12px;line-height:1.35}
+#g-forces.trio button b{grid-column:1 / -1}
+#g-forces.trio button span:only-of-type:last-child{grid-column:1 / -1}
+@media(max-width:600px) and (max-height:760px){
+  .g-field:has(#g-siege:not([hidden])) .g-name b{font-size:12px}
+  .g-field:has(#g-siege:not([hidden])) .g-name span{font-size:12px}
+  #g-siege:not([hidden]){font-size:12px;margin-bottom:2px}
+  #g-forces:not([hidden]){padding-bottom:2px}
+}

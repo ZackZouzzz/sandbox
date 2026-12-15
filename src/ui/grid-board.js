@@ -20,6 +20,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   root.innerHTML=`
     <div class="g-field">
       <div class="sky"><div id="g-own" class="force"></div><div id="g-round" class="round"></div><div id="g-foe" class="force foe"></div></div>
+      <div id="g-siege" hidden></div>
       <div id="g-forces" hidden aria-label="切换指挥队伍"></div>
       <div class="g-theatre">
         <div class="g-half friendly"><div class="g-rows"></div><div class="g-board" id="g-a"></div></div>
@@ -43,7 +44,10 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   let special,state,pick,aim,selected,undo,layout,start,trace,compare,frame,elapsed,landed,auto,paused,replay,index,view
   const sprites={},spells={}
   const clock=()=>globalThis.Sanguo?.clockNow?.()??Date.now()
-  const groupName=id=>id>=14?'援军':id>=7?'敌军':'主力'
+  const groupName=id=>id>=21?(mission.aid.postSerial?'援军':'援二'):id>=14?(mission.aid?.postSerial?'副守':'援军'):id>=7?'敌军':mission?.defense?'驻军':'主力'
+  const contingent=i=>i===3?mission.flank:i===2?mission.aid:mission
+  const capacity=s=>totals[0]+(s.joinedRound?mission.aid.count:0)+(s.flankRound?mission.flank.count:0)
+  const nextOrder=()=>G.forces(state).find(i=>i!==force&&G.strength(state,i)&&!draftsByForce[i]?.confirmed)
   let force=0,draftsByForce={}
   const visible=u=>u.side||(u.force||0)===force
   function loadSprite(u){
@@ -58,8 +62,9 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   }
   ;(mission?.grid.opening||G.create(drafts)).units.forEach(loadSprite)
   mission?.grid.relief?.units.forEach(loadSprite)
+  mission?.grid.flank?.units.forEach(loadSprite)
   function resetOrders(){
-    force=state.joinedRound&&!G.strength(state,0)?2:0
+    force=G.forces(state).find(i=>G.strength(state,i))??0
     draftsByForce={}
     undo=null
     choose(G.order(state,0,force).id)
@@ -90,13 +95,13 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   const cell=(side,p)=>$('gc-'+side+'-'+p)
   const pos=p=>['前','中','后'][G.depth(p)]+['左','中','右'][G.lane(p)]
   const button=(k,t,prime=false)=>'<button data-do="'+k+'" class="'+(prime?'primary':'')+'">'+t+'</button>'
-  const slots=()=>(state.joinedRound?[0,1,2]:[0,1]).map(i=>state.units.slice(i*7,i*7+7).map(u=>u.slot))
+  const slots=()=>state.bonds.map((_,i)=>state.units.slice(i*7,i*7+7).map(u=>u.slot))
   const victimCount=(u,a)=>u?G.targets(state,u,a).length:0
   const active=()=>!pending&&!frame&&!state.over
   const moveable=()=>active()&&!auto&&(!undo||G.freeMove(state,force))
   const getEnemy=()=>G.order(state,1)
   function team(i){
-    const n=G.total(view,i),max=totals[i]+(!i&&view.joinedRound?mission.aid.count:0)
+    const n=G.total(view,i),max=i?totals[1]:capacity(view)
     return '<strong>'+(i?'敌':'我')+'</strong><div class="stats"><div class="team"><b>'+(mission&&i?mission.opponent.name:view.joinedRound?'联军':view.units[i*7].name+'军')+'</b><em>'+n.toLocaleString('en-US')+'<small> / '+max+'</small></em></div>'+bondLabel(i)+'<div class="bar"><i style="width:'+100*n/max+'%"></i></div></div>'
   }
   function bondLabel(side){
@@ -106,7 +111,21 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   function badges(u){
     return Object.keys(u.status).map(k=>'<i class="state-'+k+'">'+effects[k][0]+'</i>').join('')
   }
+  function siegeBar(){
+    if(!mission?.defense)return
+    const el=$('g-siege'),engineers=view.units[13].hp
+    const opening=frame?trace.find(f=>f.round===view.round)?.snap:view
+    const wall=fieldRound(opening||view).wall
+    const help=active()&&session.canAid?.()
+    const waiting=mission.flank&&!view.flankRound&&!frame&&!state.over
+    const line='<span><b>'+(wall?'城墙减伤 20%':'城墙被破')+'</b> · 敌工兵队 '+engineers+'</span>'+
+      (waiting?'<span>驰援 '+Math.max(0,Math.ceil((mission.flank.arrive-clock())/1000))+' 秒</span>':
+        help?'<button data-do="reinforce">调援</button>':'<span>'+(view.round===1?'优先破工兵':engineers?'击溃工兵可修复':'工兵已溃')+'</span>')
+    el.hidden=false
+    if(el.innerHTML!==line)el.innerHTML=line
+  }
   function forceBar(){
+    siegeBar()
     const bar=$('g-forces')
     bar.hidden=!mission?.grid.relief||!view.joinedRound&&(!!frame||!!state.over)
     if(bar.hidden)return
@@ -115,12 +134,14 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       return
     }
     const target=G.front(view)
-    bar.innerHTML=[0,2].map(i=>{
-      const n=G.strength(view,i),side=i?'援军':'主力'
+    bar.classList.toggle('trio',!!view.flankRound)
+    const buttons=G.forces(view).map(i=>{
+      const n=G.strength(view,i),side=groupName(i*7)
       const mark=!n?'溃败':active()&&force!==i&&draftsByForce[i]?.confirmed?'已定令':view.units[i*7].name
       return '<button data-force="'+i+'" aria-pressed="'+(i===force)+'" '+(pending?'disabled':'')+'>'+
-        '<b>'+side+' '+n+'</b> '+mark+(!view.over&&target===i?'<em>受攻</em>':'')+'</button>'
+        '<b>'+side+' '+n+'</b> <span>'+mark+'</span>'+(!view.over&&target===i?'<em>受攻</em>':'')+'</button>'
     }).join('')
+    if(bar.innerHTML!==buttons)bar.innerHTML=buttons
   }
   function drawBoard(){
     forceBar()
@@ -179,7 +200,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         '<span>第 '+state.round+' / 8 回合</span>'
       if(mission){
         const brief=fieldRound(state,force)
-        opts='<span class="field-info">'+brief.label+'</span>'
+        opts='<span class="field-info">'+(mission.defense?brief.label.split(' · ').slice(1).join(' · '):brief.label)+'</span>'
         if(state.round===1)$('g-go').textContent='出击'
         if(mission.journey&&target.seal&&state.round===1&&!moving){
           const rule=seals[target.seal]
@@ -196,16 +217,17 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         if(special)$('g-go').textContent='放绝技'
       }
       if(view.joinedRound){
-        const other=2-force
-        const joint=draftsByForce[other]?.confirmed||!G.strength(state,other)
-        $('g-go').textContent=!G.strength(state,other)?'出击':joint?'合击出战':force?'援军下令':'主力下令'
-        if(!moving&&!charged(u)&&(!u||count))tip='敌攻<b>'+(G.front(state)?'援军':'主力')+'</b> · '+(!G.strength(state,other)?'友军已溃，独立迎战':joint?'确认后两队同时出击':'下令后切换至'+(other?'援军':'主力'))+(u?.shape===2?' · 点敌格瞄准':'')
+        const other=nextOrder(),joint=other===undefined
+        const alive=G.forces(state).filter(i=>G.strength(state,i)).length
+        $('g-go').textContent=alive===1?'出击':joint?'合击出战':groupName(force*7)+'下令'
+        if(!moving&&!charged(u)&&(!u||count))tip='敌攻<b>'+groupName(G.front(state)*7)+'</b> · '+(alive===1?'友军已溃，独立迎战':joint?'确认后联军同时出击':'下令后切换至'+groupName(other*7))+(u?.shape===2?' · 点敌格瞄准':'')
       }
       if(undo)opts+=button('undo','撤销')
     }
     $('g-tip').innerHTML=error||tip
     $('g-text').innerHTML='<b>'+title+'</b><span>'+note+'</span>'
-    $('g-options').innerHTML=opts
+    // Keep the replay exit mounted while frames update under a touch.
+    if(!replay||!$('g-options').querySelector('[data-do="endReplay"]'))$('g-options').innerHTML=opts
     $('g-cards').innerHTML=view.units.slice(force*7,force*7+3).map(v=>{
       const available=ready.some(h=>h.id===v.id)
       const current=frame?frame.casts.some(c=>v.id===c.id):wait&&v.id===pick
@@ -215,7 +237,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       return '<button class="choice '+(showArt?'art-ready ':'')+(current?'chosen':'')+'" data-pick="'+v.id+'" aria-pressed="'+current+'" '+(wait&&available?'':'disabled')+'><img src="'+portrait(v)+'" alt="">'+rage+'<b>'+(showArt?v.ultimate:G.skill(v))+'</b><small>'+label+'</small></button>'
     }).join('')
   }
-  const combinedLoss=()=>totals[0]+(state.joinedRound?mission.aid.count:0)-G.total(state,0)
+  const combinedLoss=()=>capacity(state)-G.total(state,0)
   const damage=(f,side)=>f.fx.reduce((n,v)=>n+(f.snap.units[v.t].side===side?v.loss:0),0)
   function render(){controls();drawBoard()}
   function exchange(from,to){
@@ -250,8 +272,8 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     if(mission){
       if(mission.grid.relief)syncResult()
       if(!active())return
-      const other=2-force
-      if(!auto&&state.joinedRound&&G.strength(state,other)&&!draftsByForce[other]?.confirmed){
+      const other=nextOrder()
+      if(!auto&&other!==undefined){
         switchForce(other,true);return
       }
       const orderFor=i=>{
@@ -261,6 +283,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       }
       const command=orderFor(0)
       if(state.joinedRound)command.aid=orderFor(2)
+      if(state.flankRound)command.flank=orderFor(3)
       void issue(command);return
     }
     const o=auto?G.autoOrder(state,state.round===1||!undo):{id:pick,aim,ultimate:special}
@@ -402,7 +425,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
   function show(which){
     const receipt=mission&&(session.current()||mission)
     panel.dataset.view=which
-    panel.querySelector('h2').textContent=({intel:'沙盘军情',help:'九宫布阵 · 玩法',result:(mission?target.name+' · ':'演武 · ')+state.over,log:'战况记录'})[which]
+    panel.querySelector('h2').textContent=({intel:'沙盘军情',help:'九宫布阵 · 玩法',result:(mission?target.name+(mission.defense?'守城 · ':' · '):'演武 · ')+state.over,log:'战况记录'})[which]
     let html=''
     const opening=view.bonds.flatMap((list,i)=>list.filter(b=>b.active).map(b=>groupName(i*7)+' · '+b.name+' '+b.text)).join('<br>')
     const roster=view.units.filter(v=>v.i<3).map(v=>{
@@ -416,9 +439,10 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       const context=trace.find(x=>x.round===view.round&&x.field)?.snap||view
       const f=context.field,mods=fieldRound(context,force),event=mods.event
       html='<p><b>'+target.name+' · '+mission.opponent.name+'</b><br>'+mods.label+' · '+f.terrain.note+'</p>'+
+        (mission.defense?'<p>守城 · '+mission.defense.hint+'。首轮城墙减伤 20%，之后每轮开始若敌方工兵队仍在，城墙失效。击溃后下轮恢复。援军到场后切换各队下令。</p>':'')+
         (target.scouting?'<p>'+target.scouting+'</p>':'')+(event?'<p>'+event.crew+' · '+(event.met?'已反制':'守军军令')+'</p>':'')+
-        '<p>'+groupName(force*7)+G.layouts[force?gridFormations.indexOf(mission.aid.formation):start.layout].name+' · 编队伤害修正</p>'+
-        Object.entries(mods.multipliers[0]).filter(([k])=>(force?mission.aid:mission).army[k]).map(([k,v])=>'<div class="entry">'+troops[k]+' · '+(v.tags.join('、')||'无额外修正')+'</div>').join('')+
+        '<p>'+groupName(force*7)+G.layouts[force?gridFormations.indexOf(contingent(force).formation):start.layout].name+' · 编队伤害修正</p>'+
+        Object.entries(mods.multipliers[0]).filter(([k])=>contingent(force).army[k]).map(([k,v])=>'<div class="entry">'+troops[k]+' · '+(v.tags.join('、')||'无额外修正')+'</div>').join('')+
         '<p>对克制兵种增伤 20%。成长加成按武将单独计算。</p>'+roster
     }
     if(which==='help')html=`
@@ -427,7 +451,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
       <details><summary>查看双方武将 · 怒气与状态</summary>${roster}</details>
       <p>${Object.values(effects).map(([tag,text])=>'<b>'+tag+'</b> '+text).join('<br>')}</p>
       <p>双方战法同时命中，随后施加状态，净化最后生效。护、奋、疲、破持续到下一轮结束，同类刷新时长。灼烧在轮末结算，不受减伤影响。</p>
-      <p>援军到场后，两队分别布阵、各选一将出招。点队名可切换。会师首轮敌军主攻援军，随后逐轮交替。若一队溃败，另一队继续作战。每支队伍初次入场均可自由布阵。</p>
+      <p>援军到场后，各队分别布阵、各选一将出招。点队名可切换。会师首轮敌军主攻新到的队伍，随后逐轮轮换。若一队溃败，其他队继续作战。每支队伍初次入场均可自由布阵。</p>
       <p><b>先看红框，再摆阵。</b>红框是敌方下一招的范围，金框是你的战法。两边最靠近战场中央的一排是前排。</p>
       <p>先点我军一格，再点空格移动或点另一队交换。开战前不限次数，之后每轮可换一次。也可拖动布阵。</p>
       <p><b>每轮选一将出招</b>，下轮该将休整。仅剩一将时可连续施法。赵云沿自身所在一路贯穿，关羽横扫最近一排，周瑜点选敌格火攻相邻四格。</p>
@@ -449,24 +473,26 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
         if(receipt.joint)html+='<section aria-label="双军合报"><b>双军合报</b>'+jointLines(receipt.joint).map(line=>'<p>'+line+'</p>').join('')+'</section>'
         const awards=receipt.awards?.map(h=>h.name+' +'+h.xp).join('　')
         const reward=Object.entries(receipt.loot).map(([k,v])=>globalThis.Sanguo.resources[k][0]+' +'+v).join('　')
-        html+='<p id="grid-receipt"><b>'+(awards||receipt.wild?'已归营':'归营后结算')+'</b> · '+(receipt.wild?.name||receipt.conquest||'九宫出征')+(receipt.grid.timeout?' · 超时托管':'')+
-          (reward?'<br>'+reward:'')+(awards&&!receipt.aid?.joinedRound?'<br>战功　'+awards:'')+'</p>'+fieldNote(receipt)
-        if(receipt.aid?.joinedRound){
-          html+='<section class="joint-ledger" aria-label="两队战功与伤亡">'+[receipt,receipt.aid].map((r,i)=>
-            '<div><b>'+(i?'援军':'主力')+' · 队伍 '+(r.slot+1)+' · '+G.layouts[gridFormations.indexOf(r.formation)].name+'</b>'+
+        html+='<p id="grid-receipt"><b>'+(awards||receipt.wild?receipt.defense?'已结算':'已归营':receipt.defense?'整军结算中':'归营后结算')+'</b> · '+(receipt.wild?.name||receipt.conquest||'九宫出征')+(receipt.grid.timeout?' · 超时托管':'')+
+          (reward?'<br>'+reward:'')+(awards&&!receipt.defense&&!receipt.aid?.joinedRound?'<br>战功　'+awards:'')+'</p>'+fieldNote(receipt)
+        if(receipt.defense||receipt.aid?.joinedRound){
+          const forces=[receipt,...[receipt.aid,receipt.flank].filter(r=>r?.joinedRound)]
+          html+='<section class="joint-ledger" aria-label="各队战功与伤亡">'+forces.map((r,i)=>
+            '<div><b>'+groupName(i?(i+1)*7:0)+' · 队伍 '+(r.slot+1)+' · '+G.layouts[gridFormations.indexOf(r.formation)].name+
+            (receipt.defense&&r.awards?(r.held?' · 留守':r.player?' · 归营':' · 溃败'):'')+'</b>'+
             '<p>击退 '+r.kills+'　损兵 '+(r.count-r.player)+'　余 '+r.player+'</p>'+
-            (r.awards?'<p>战功　'+r.awards.map(h=>h.name+' +'+h.xp).join('　')+'</p>':'<p>战功待归营结算</p>')+lossNote(r)+'</div>').join('')+'</section>'+
-            '<button data-watch="'+trace.findIndex(f=>f.round===receipt.aid.joinedRound)+'">回看会师 · 第 '+receipt.aid.joinedRound+' 回合</button>'
+            (r.awards?'<p>战功　'+r.awards.map(h=>h.name+' +'+h.xp).join('　')+'</p>':'<p>战功待结算</p>')+lossNote(r)+'</div>').join('')+'</section>'+
+            [...new Set(forces.slice(1).map(r=>r.joinedRound))].map(turn=>'<button data-watch="'+trace.findIndex(f=>f.round===turn)+'">回看会师 · 第 '+turn+' 回合</button>').join('')
         }else html+=lossNote(receipt)
       }
       const worn=state.units.filter(u=>!u.side&&u.i<3&&u.relic)
       if(worn.length)html+='<p>随身宝物 · '+worn.map(u=>u.name+'「'+u.relic.name+'」').join('、')+'</p>'
-      if(receipt)html+=receipt.rounds.map((r,i)=>r.aid?
-        '<div class="entry">第 '+(i+1)+' 回合 · 合击'+
-        '<small>主力　击退 '+(r.enemiesLost-r.aid.enemiesLost)+' · 损兵 '+r.playersLost+'<br>'+r.field+'</small>'+
-        '<small>援军　击退 '+r.aid.enemiesLost+' · 损兵 '+r.aid.playersLost+'<br>'+r.aid.field+'</small></div>':r.water?'<div class="entry">第 '+(i+1)+' 回合 · '+r.field+'<small>'+r.water.crew+' · 我损 '+r.playersLost+' / 敌损 '+r.enemiesLost+'</small>'+((r.water.weekly||r.water.tower)?'<button data-watch="'+trace.findIndex(f=>f.field&&f.round===i+1)+'">回看'+r.water.label+'</button>':'')+'</div>':'').join('')
+      if(receipt)html+=receipt.rounds.map((r,i)=>r.aid||receipt.defense?
+        '<div class="entry">第 '+(i+1)+' 回合 · '+(r.aid?'合击':'守城')+
+        '<small>'+groupName(0)+'　击退 '+(r.enemiesLost-(r.aid?.enemiesLost||0)-(r.flank?.enemiesLost||0))+' · 损兵 '+r.playersLost+'<br>'+r.field+'</small>'+
+        [r.aid,r.flank].map((a,j)=>a?'<small>'+groupName(14+j*7)+'　击退 '+a.enemiesLost+' · 损兵 '+a.playersLost+'<br>'+a.field+'</small>':'').join('')+'</div>':r.water?'<div class="entry">第 '+(i+1)+' 回合 · '+r.field+'<small>'+r.water.crew+' · 我损 '+r.playersLost+' / 敌损 '+r.enemiesLost+'</small>'+((r.water.weekly||r.water.tower)?'<button data-watch="'+trace.findIndex(f=>f.field&&f.round===i+1)+'">回看'+r.water.label+'</button>':'')+'</div>':'').join('')
       if(compare)html+='<p>同一敌阵 · 上场'+compare.outcome+'，损兵 '+compare.loss+' / '+compare.total+'。本场<b>'+(delta===0?'战损相同':(delta>0?'少损 ':'多损 ')+Math.abs(delta)+' 人')+'</b></p>'
-      for(const side of state.joinedRound?[0,2,1]:[0,1]){
+      for(const side of [...G.forces(state),1]){
         html+='<details '+(!side?'open':'')+'><summary>'+groupName(side*7)+' · 兵力明细</summary>'
         for(const u of state.units.filter(v=>(v.force||v.side)===side&&v.max))html+='<div class="result"><span>'+u.name+(u.i<3?' · '+troops[u.type][0]:'')+'</span><em>击退 '+u.kills+'</em><small>损 '+(u.max-u.hp)+'　余 '+u.hp+'</small></div>'
         html+='</details>'
@@ -497,6 +523,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     if(['result','log'].includes(op)){show(op);return}
     if(panel.open)panel.close()
     if(op==='close')return
+    if(op==='reinforce'&&active()&&session.canAid?.()){session.reinforce();return}
     if(op==='leave'&&session){session.close();return}
     if(pending||session&&(op==='redo'||op==='edit'||d.layout!==undefined))return
     if(d.force!==undefined){
@@ -527,7 +554,7 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     if(d.watch!==undefined){index=+d.watch;paused=false;replay=true;advance();return}
     if(op==='replay'){runReplay();return}
     if(op==='undo'&&undo){
-      undo.before[force].forEach((p,i)=>state.units[force*7+i].slot=p);state[force?'aidMoved':'moved']=false
+      undo.before[force].forEach((p,i)=>state.units[force*7+i].slot=p);state[G.moveFlag(force)]=false
       layout=undo.old;undo=null;selected=null
     }
     if(d.layout!==undefined){
@@ -585,18 +612,20 @@ export function gridBoard(root,drafts,previous,onResult,edit,session){
     if(!session||pending||frame)return
     const latest=session.current()
     if(!latest)return
-    if(!state.over&&!state.joinedRound&&latest.grid.relief){
+    if(!state.over&&(!state.joinedRound&&latest.grid.relief||!state.flankRound&&latest.grid.flank)){
       mission=latest
       if(reinforceState(state,latest.grid,clock())){
         latest.grid.relief.units.forEach(loadSprite)
+        latest.grid.flank?.units.forEach(loadSprite)
         view=state;error='';render()
       }else forceBar()
     }
+    if(!state.over&&latest.defense)siegeBar()
     if(!state.over&&latest.rounds.length>=state.round){
       mission=latest;restoreCampaign();render()
       if(state.over)show('result')
     }
-    if(state.over&&panel.open&&panel.dataset.view==='result'&&latest.awards&&$('grid-receipt')?.textContent.includes('归营后结算')){
+    if(state.over&&panel.open&&panel.dataset.view==='result'&&latest.awards&&$('grid-receipt')?.textContent.includes(mission.defense?'整军结算中':'归营后结算')){
       const scroll=panel.scrollTop,expanded=[...panel.querySelectorAll('details')].map(d=>d.open)
       show('result')
       panel.querySelectorAll('details').forEach((d,i)=>d.open=expanded[i])

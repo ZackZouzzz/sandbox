@@ -633,7 +633,7 @@ function fieldRules(b, target, team, army, formation, bonus, pact) {
   };
 }
 function fieldRound(s, force = 0) {
-  const f = force ? s.aidField : s.field, turn = s.round, army = fieldArmy(s, 0, force), enemy = fieldArmy(s, 1);
+  const f = force === 3 ? s.flankField : force ? s.aidField : s.field, turn = s.round, army = fieldArmy(s, 0, force), enemy = fieldArmy(s, 1);
   const formation = f.formation, enemyFormation = roundFormation(f.site, turn);
   const tactic = tacticAt(f.land, turn, army);
   const water = f.site.seal ? towerOrder(s) : f.site.weekly ? weeklyTactic(f.site.weekly, turn, f.army, army, formation) : f.site.veteran === "poxiao" && turn === 1 && count$1(army) >= count$1(enemy) ? { label: "八百破晓", side: "enemy", percent: 26, crew: "我军不占人数劣势，张辽抢攻" } : veteranMove(f.site, turn, f.army, army);
@@ -661,12 +661,15 @@ function fieldRound(s, force = 0) {
       }];
     }));
   });
+  const wall = f.wall && (turn === 1 || !s.units[13].hp);
+  const fort = f.wall ? (wall ? "城墙减伤20%" : "敌工兵破墙") + " · " : "";
   return {
     multipliers,
     guard: bonuses.guard,
     enemyFormation,
     event: event2,
-    label: f.terrain.name + " · 敌" + f.formationNames[enemyFormation] + (event2 ? " · " + event2.label + (event2.met ? event2.percent ? "减至" + signed(event2.percent) : "已破" : event2.percent ? signed(event2.percent) : "") : "")
+    wall,
+    label: fort + f.terrain.name + " · 敌" + f.formationNames[enemyFormation] + (event2 ? " · " + event2.label + (event2.met ? event2.percent ? "减至" + signed(event2.percent) : "已破" : event2.percent ? signed(event2.percent) : "") : "")
   };
 }
 function fieldHit(s, mods, a, t, tags) {
@@ -775,10 +778,17 @@ const Formation = /* @__PURE__ */ (() => {
   const at = (s, side, p, force = 0) => army(s, side, force).find((u) => u.slot === p);
   const strength = (s, force) => army(s, 0, force).reduce((n, u) => n + u.hp, 0);
   function front(s) {
+    var _a;
+    if (s.flankRound) {
+      const live = [3, 0, 2].filter((i) => strength(s, i));
+      return (_a = live[(s.round - s.flankRound) % live.length]) != null ? _a : 0;
+    }
     if (!s.joinedRound || !strength(s, 2)) return 0;
     return !strength(s, 0) || (s.round - s.joinedRound) % 2 === 0 ? 2 : 0;
   }
-  const freeMove = (s, force) => s.round === (force ? s.joinedRound : 1);
+  const forces = (s) => s.flankRound ? [0, 2, 3] : s.joinedRound ? [0, 2] : [0];
+  const moveFlag = (force) => force === 3 ? "flankMoved" : force ? "aidMoved" : "moved";
+  const freeMove = (s, force) => s.round === (force === 3 ? s.flankRound : force ? s.joinedRound : 1);
   const total = (s, side) => army(s, side).reduce((n, u) => n + u.hp, 0);
   const valid = (slots) => Array.isArray(slots) && slots.length === 7 && new Set(slots).size === 7 && slots.every((p) => Number.isInteger(p) && p >= 0 && p < 9);
   function create(drafts, slots = drafts.map((d) => {
@@ -807,7 +817,7 @@ const Formation = /* @__PURE__ */ (() => {
     return { version: gridVersion, round: 1, over: false, moved: false, rest: [null, null], bonds: bonds2, units };
   }
   function move(s, from, to, side = 0, force = 0) {
-    const u = at(s, side, from, force), flag = force ? "aidMoved" : "moved";
+    const u = at(s, side, from, force), flag = moveFlag(force);
     if (!u || s.over || from === to || !Number.isInteger(to) || to < 0 || to > 8 || !freeMove(s, force) && (side || s[flag])) return false;
     const v = s.units.find((t) => t.side === side && (t.force || 0) === force && t.slot === to);
     if (v) v.slot = from;
@@ -891,13 +901,16 @@ const Formation = /* @__PURE__ */ (() => {
       return Number.isInteger(o.id) && available(s, 0, force).includes(u) && (!o.ultimate || charged(u)) && Number.isInteger(o.aim) && o.aim >= 0 && o.aim <= 8 && targets2(s, u, o.aim).length > 0;
     }
     if (!legal(choice, 0) || (s.joinedRound ? !legal(choice.aid, 2) : choice.aid !== void 0)) return [];
+    if (s.flankRound ? !legal(choice.flank, 3) : choice.flank !== void 0) return [];
     const orders = [choice, order(s, 1)];
     if (s.joinedRound) orders.push(choice.aid);
+    if (s.flankRound) orders.push(choice.flank);
     const events2 = [];
     const mods = s.field ? fieldRound(s) : null;
     const relief2 = s.joinedRound ? fieldRound(s, 2) : null;
+    const flank = s.flankRound ? fieldRound(s, 3) : null;
     function record(title, fx = [], casts = []) {
-      events2.push({ title, round: s.round, fx, casts, snap: structuredClone(s), ...mods && title === "列阵" ? { field: mods.label, ...relief2 ? { aidField: relief2.label, aidEvent: relief2.event } : {}, event: mods.event, enemyFormation: mods.enemyFormation } : {} });
+      events2.push({ title, round: s.round, fx, casts, snap: structuredClone(s), ...mods && title === "列阵" ? { field: mods.label, ...flank ? { flankField: flank.label, flankEvent: flank.event } : {}, ...relief2 ? { aidField: relief2.label, aidEvent: relief2.event } : {}, event: mods.event, enemyFormation: mods.enemyFormation } : {} });
     }
     record("列阵");
     s.rest = orders.map((o) => {
@@ -933,9 +946,16 @@ const Formation = /* @__PURE__ */ (() => {
         const add = (a2, t, n, note, reduction = 1) => {
           const tags = note ? [note] : [];
           if (mods) {
-            const factors = a2.force || t.force ? relief2 : mods;
+            const force = a2.force || t.force;
+            const factors = force === 3 ? flank : force ? relief2 : mods;
             n *= fieldHit(s, factors, a2, t, tags);
-            if (a2.side) reduction *= 1 - factors.guard;
+            if (a2.side) {
+              reduction *= 1 - factors.guard;
+              if (factors.wall) {
+                reduction *= 0.8;
+                tags.push("城墙减伤20%");
+              }
+            }
           }
           const relic2 = a2.relic, armor = t.relic;
           if (relic2 && (relic2.stat === "attack" || relic2.stat === "opening" && s.round === 1 || relic2.stat === "finisher" && t.hp * 2 <= t.max || relic2.stat === "ultimate" && ultimate && a2.id === id)) {
@@ -1030,7 +1050,7 @@ const Formation = /* @__PURE__ */ (() => {
     wave("战法", orders);
     for (const [title, ids] of [["弓骑突袭", [4, 5]], ["枪工推进", [3, 6]]]) {
       if (!total(s, 0) || !total(s, 1)) break;
-      wave(title, ids.flatMap((i) => s.joinedRound ? [{ id: i }, { id: i + 7 }, { id: i + 14 }] : [{ id: i }, { id: i + 7 }]));
+      wave(title, ids.flatMap((i) => orders.map((_, side) => ({ id: i + side * 7 }))));
     }
     const fires = s.units.filter((t) => t.hp && t.status.burn).map((t) => {
       const a2 = t.status.burn.source;
@@ -1052,11 +1072,12 @@ const Formation = /* @__PURE__ */ (() => {
       s.round++;
       s.moved = false;
       if (s.joinedRound) s.aidMoved = false;
+      if (s.flankRound) s.flankMoved = false;
       nextTurn(s);
     }
     return s;
   }
-  return { front, strength, freeMove, layouts, create, assemble, move, army, at, total, available, depth, lane, range, skill, targets: targets2, bestAim, order, autoOrder, play, next };
+  return { front, strength, forces, moveFlag, freeMove, layouts, create, assemble, move, army, at, total, available, depth, lane, range, skill, targets: targets2, bestAim, order, autoOrder, play, next };
 })();
 const regiments = { spear: ["枪卫", "列矛横扫", 1], horse: ["游骑", "疾骑突入", 0], bow: ["弩手", "攒射", 2], engineer: ["垒卒", "开道", 1] };
 const deployment = (id) => layouts[gridFormations.indexOf(id)].slots;
@@ -1130,22 +1151,24 @@ function attachRelief(grid, p) {
   const { team, army, formation, count: size, arrive } = p;
   const roster2 = detach(army, team, size >= 300 ? assigned(team, size) : null);
   const bonds2 = teamBonds({ team: team.map((h) => h.asset), army });
-  const units = Formation.assemble([roster2], [bonds2], [deployment(formation)]).units.map((u) => ({ ...u, id: u.id + 14, force: 2 }));
+  const force = grid.relief ? 3 : 2;
+  const units = Formation.assemble([roster2], [bonds2], [deployment(formation)]).units.map((u) => ({ ...u, id: u.id + 7 * force, force }));
   const field2 = { formation, army: { ...army }, team: team.map(({ asset, name, faction }) => ({ asset, name, faction, skills: [] })) };
-  grid.relief = { units, bonds: bonds2, field: field2, arrive };
+  grid[force === 3 ? "flank" : "relief"] = { units, bonds: bonds2, field: field2, arrive };
 }
-function join(s, relief2, round) {
-  s.joinedRound = round;
-  s.aidField = { ...s.field, ...relief2.field };
-  s.bonds = [...s.bonds.slice(0, 2), relief2.bonds];
+function join(s, relief2, round, extra = false) {
+  s[extra ? "flankRound" : "joinedRound"] = round;
+  s[extra ? "flankField" : "aidField"] = { ...s.field, ...relief2.field };
+  s.bonds = [...s.bonds, relief2.bonds];
   s.units = s.units.concat(structuredClone(relief2.units));
   return s;
 }
 function pack({ snap, ...frame }) {
-  return { ...frame, ...snap.joinedRound ? { joinedRound: snap.joinedRound } : {}, rest: snap.rest, over: snap.over, rows: snap.units.map((u) => [u.slot, u.hp, u.kills, u.rage, u.fraction || 0, u.status]) };
+  return { ...frame, ...snap.flankRound ? { flankRound: snap.flankRound } : {}, ...snap.joinedRound ? { joinedRound: snap.joinedRound } : {}, rest: snap.rest, over: snap.over, rows: snap.units.map((u) => [u.slot, u.hp, u.kills, u.rage, u.fraction || 0, u.status]) };
 }
-function unpack(grid, { rows: rows2, rest, over, joinedRound, ...frame }) {
+function unpack(grid, { rows: rows2, rest, over, joinedRound, flankRound, ...frame }) {
   const base = joinedRound ? join({ ...grid.opening }, grid.relief, joinedRound) : grid.opening;
+  if (flankRound) join(base, grid.flank, flankRound, true);
   const units = base.units.map((u, i) => {
     const [slot, hp, kills, rage, fraction, status] = rows2[i];
     return { ...u, slot, hp, kills, rage, fraction, status };
@@ -1153,10 +1176,17 @@ function unpack(grid, { rows: rows2, rest, over, joinedRound, ...frame }) {
   return { ...frame, snap: { ...base, units, rest, over, round: frame.round } };
 }
 function reinforceState(s, grid, now) {
-  if (s.joinedRound || s.over || !grid.relief || now < grid.relief.arrive) return false;
-  join(s, grid.relief, s.round);
-  s.rest.push(null);
-  return true;
+  if (s.over || !grid.relief || now < grid.relief.arrive) return false;
+  const before = s.units.length;
+  if (!s.joinedRound) {
+    join(s, grid.relief, s.round);
+    s.rest.push(null);
+  }
+  if (!s.flankRound && grid.flank && now >= grid.flank.arrive) {
+    join(s, grid.flank, s.round, true);
+    s.rest.push(null);
+  }
+  return before !== s.units.length;
 }
 function campaignState(grid, now = Date.now()) {
   const s = grid.frames.length ? Formation.next([unpack(grid, grid.frames.at(-1))]) : structuredClone(grid.opening);
@@ -1175,7 +1205,7 @@ function arrange(s, slots, force = 0) {
   return slots.every((p, i) => s.units[offset2 + i].slot === p);
 }
 function resolveGrid(m, command2, now, timeout = false) {
-  var _a, _b, _c;
+  var _a, _b, _c, _d, _e;
   if (!(m == null ? void 0 : m.grid) || m.outcome || now < m.arrive || !timeout && now >= m.battleEnd) return false;
   let state = campaignState(m.grid, now);
   if (!timeout) {
@@ -1183,36 +1213,39 @@ function resolveGrid(m, command2, now, timeout = false) {
     if (command2.finish !== true) {
       if (!arrange(state, command2.slots)) return false;
       if (state.joinedRound ? !arrange(state, (_a = command2.aid) == null ? void 0 : _a.slots, 2) : command2.aid !== void 0) return false;
+      if (state.flankRound ? !arrange(state, (_b = command2.flank) == null ? void 0 : _b.slots, 3) : command2.flank !== void 0) return false;
     }
   }
   const finish = timeout || command2.finish === true;
   do {
     const order = finish ? Formation.autoOrder(state, true) : { id: command2.id, aim: command2.aim, ultimate: command2.ultimate };
     if (state.joinedRound) order.aid = finish ? Formation.autoOrder(state, true, 2) : command2.aid;
+    if (state.flankRound) order.flank = finish ? Formation.autoOrder(state, true, 3) : command2.flank;
     const frames = Formation.play(state, order);
     if (!frames.length) return false;
     const initial = frames[0];
     state = Formation.next(frames);
     const player = Formation.strength(state, 0), enemy = Formation.total(state, 1);
-    let aid;
-    if (state.joinedRound) {
-      const p = m.aid;
-      const kills = (force) => state.units.slice(force * 7, force * 7 + 7).reduce((n, u) => n + u.kills, 0);
-      p.joinedRound = state.joinedRound;
-      const previous = (_b = p.player) != null ? _b : p.count;
-      p.player = Formation.strength(state, 2);
-      p.playerUnits = fieldArmy(state, 0, 2);
-      aid = {
+    const kills = (force) => state.units.slice(force * 7, force * 7 + 7).reduce((n, u) => n + u.kills, 0);
+    const support = {};
+    for (const force of Formation.forces(state)) {
+      if (!force) continue;
+      const key2 = force === 2 ? "aid" : "flank", p = m[key2];
+      p.joinedRound = force === 2 ? state.joinedRound : state.flankRound;
+      const previous = (_c = p.player) != null ? _c : p.count, score = kills(force);
+      p.player = Formation.strength(state, force);
+      p.playerUnits = fieldArmy(state, 0, force);
+      support[key2] = {
         player: p.player,
         playersLost: previous - p.player,
         playerUnits: p.playerUnits,
-        enemiesLost: kills(2) - (p.kills || 0),
-        field: initial.aidField,
-        water: initial.aidEvent
+        enemiesLost: score - (p.kills || 0),
+        field: initial[key2 + "Field"],
+        water: initial[key2 + "Event"]
       };
-      m.kills = kills(0);
-      p.kills = kills(2);
+      p.kills = score;
     }
+    if (state.joinedRound || m.defense) m.kills = kills(0);
     const effects2 = frames.flatMap((f) => f.casts.filter((c) => state.units[c.id].i < 3).map((c) => {
       const u = state.units[c.id];
       return { side: u.side ? "enemy" : "ally", name: c.name, caster: u.name, asset: u.key };
@@ -1220,7 +1253,7 @@ function resolveGrid(m, command2, now, timeout = false) {
     m.rounds.push({
       player,
       enemy,
-      ...aid ? { aid } : {},
+      ...support,
       playersLost: m.player - player,
       enemiesLost: m.enemy - enemy,
       playerUnits: fieldArmy(state, 0),
@@ -1239,10 +1272,127 @@ function resolveGrid(m, command2, now, timeout = false) {
     m.outcome = state.over === "胜利" ? "win" : state.over === "败北" ? "loss" : "draw";
     if (m.outcome === "win") m.loot = { ...m.grid.reward };
     m.battleEnd = timeout ? m.battleEnd : now;
-    m.end = m.battleEnd + (m.player || ((_c = m.aid) == null ? void 0 : _c.player) ? returnTime : 0);
+    m.end = m.battleEnd + (m.player || ((_d = m.aid) == null ? void 0 : _d.player) || ((_e = m.flank) == null ? void 0 : _e.player) ? returnTime : 0);
     if (timeout) m.grid.timeout = true;
   }
   return true;
+}
+const warning = 6e4, interval = 15 * 6e4;
+const raids = {
+  food: { enemy: "劫粮轻骑", formation: "wedge", weights: [2, 5, 2, 1], hint: "前排布矛，拦截绕后轻骑" },
+  wood: { enemy: "穿林弩营", formation: "crane", weights: [2, 1, 2, 5], hint: "骑兵绕后，压制弩手" },
+  stone: { enemy: "破垒重营", formation: "square", weights: [3, 1, 4, 2], hint: "弓兵克工兵，优先保住城墙" }
+};
+function cityDefense(g, battle, attacks, stationed, guardRate, complete) {
+  const s = g.state;
+  function threat(id) {
+    const b = battle(), site = b.targets[id], raid = raids[site.land] || raids.food;
+    const troops2 = site.troops + 700;
+    const weights = Object.fromEntries(b.unitIds.map((k, i) => [k, raid.weights[i]]));
+    return {
+      ...site,
+      enemy: raid.enemy,
+      formation: raid.formation,
+      hint: raid.hint,
+      troops: troops2,
+      defenders: b.apportion(weights, troops2),
+      loot: { [site.land]: Math.round(site.yield * 3) }
+    };
+  }
+  const occupied = (id) => attacks().some((m) => m.targetId === id);
+  const first = (id) => stationed(id).sort((a, b) => a.arrive - b.arrive || a.serial - b.serial)[0];
+  const readyAt = (id) => {
+    var _a;
+    return ((_a = s.watchUntil) == null ? void 0 : _a[id]) || 0;
+  };
+  function schedule(p, now) {
+    const lead = first(p.targetId);
+    p.raidAt = (lead == null ? void 0 : lead.raidAt) || Math.max(p.arrive, now, readyAt(p.targetId)) + warning;
+  }
+  function canMeet(p, now) {
+    return !p.recall && p.arrive <= now && readyAt(p.targetId) <= now && !occupied(p.targetId) && first(p.targetId) === p;
+  }
+  function pending(now) {
+    return s.posts.some((p) => !p.recall && (!p.raidAt || p.raidAt <= now && canMeet(p, now)));
+  }
+  function open(p, when) {
+    const id = p.targetId, b = battle(), raid = threat(id);
+    const keys2 = new Set([...attacks(), ...s.reports].map((m2) => m2.start));
+    let start = when;
+    while (keys2.has(start)) start--;
+    const m = campaignGrid(b, id, { ...raid, march: 0 }, p.formation, p.army, p.team, when, 0, null);
+    m.start = start;
+    m.slot = p.slot;
+    m.postSerial = p.serial;
+    m.strength = assigned(p.team, p.count);
+    m.grid.opening.field.wall = true;
+    m.defense = { hint: raid.hint, contact: when };
+    m.supportPlan = {};
+    const second = stationed(id).find((v) => v !== p);
+    if (second) {
+      m.aid = { ...second, kind: "aid", postSerial: second.serial };
+      delete m.aid.percent;
+      delete m.aid.raidAt;
+      delete m.aid.ration;
+      attachRelief(m.grid, m.aid);
+    }
+    s.posts = s.posts.filter((v) => v !== p && v !== second);
+    if (s.mission) s.wings.push(m);
+    else s.mission = m;
+    s.log = raid.enemy + "来袭 · " + raid.name + "守城战已开启";
+  }
+  function defendPost(serial, now = g.clockNow()) {
+    const p = s.posts.find((p2) => p2.serial === serial);
+    if (!p || !canMeet(p, now)) return "";
+    open(p, Math.floor(Math.min(now, p.raidAt || now)));
+    return complete(s.log);
+  }
+  function advance2(now) {
+    let changed = false;
+    for (const p of s.posts) {
+      if (p.recall) continue;
+      if (!p.raidAt) {
+        schedule(p, now);
+        changed = true;
+      }
+      if (p.raidAt > now || !canMeet(p, now)) continue;
+      open(p, Math.max(p.arrive, p.raidAt));
+      changed = true;
+    }
+    return changed;
+  }
+  function restore(m, now) {
+    var _a, _b;
+    const id = m.targetId;
+    if (!s.watchUntil) s.watchUntil = {};
+    s.watchUntil[id] = Math.max(now, m.end) + interval;
+    const won = m.outcome === "win";
+    for (const r of [m, m.aid]) {
+      if (!(r == null ? void 0 : r.postSerial)) continue;
+      const count2 = (_a = r.player) != null ? _a : r.count;
+      r.held = won && count2 >= battle().MIN_TROOPS;
+      if (!r.held) continue;
+      const team = r.team.map((h) => g.commandProfile(h.index));
+      const post = {
+        kind: "post",
+        slot: r.slot,
+        targetId: id,
+        serial: ++s.fieldSerial,
+        team,
+        formation: r.formation,
+        count: count2,
+        army: { ...r.playerUnits || r.army },
+        percent: guardRate(count2),
+        start: m.end - 1,
+        arrive: m.end
+      };
+      schedule(post, now);
+      s.posts.push(post);
+    }
+    m.conquest = won ? m.held || ((_b = m.aid) == null ? void 0 : _b.held) ? "守城告捷 · 余部留守" : "守城告捷 · 驻军回城整补" : "守军撤退 · 保留领地";
+    return m.conquest;
+  }
+  return { threat, canMeet, readyAt, schedule, pending, defendPost, advance: advance2, restore };
 }
 function fieldCommand(g, battle, complete) {
   const s = g.state;
@@ -1251,7 +1401,7 @@ function fieldCommand(g, battle, complete) {
   const unitsOut = () => {
     var _a;
     return [
-      ...attacks().flatMap((m) => m.aid ? [m, m.aid] : [m]),
+      ...attacks().flatMap((m) => [m, m.aid, m.flank].filter(Boolean)),
       ...posts(),
       ...Object.values(((_a = s.hunt) == null ? void 0 : _a.reservations) || {})
     ];
@@ -1310,7 +1460,8 @@ function fieldCommand(g, battle, complete) {
     return Object.hasOwn(s.territory, id) && !!((_a = battle().targets[id]) == null ? void 0 : _a.yield) && !battle().targets[id].archived;
   };
   const stationed = (id) => posts().filter((p) => p.targetId === id && !p.recall);
-  const canAid = (m, now) => !!(m && m.supportPlan && !m.aid && (m.grid ? !m.outcome && now + Math.ceil(battle().targets[m.targetId].march * 0.65) < m.battleEnd : now < m.arrive));
+  const defense = cityDefense(g, battle, attacks, stationed, guardRate, complete);
+  const canAid = (m, now) => !!(m && m.supportPlan && (!m.aid || m.defense && !m.flank && now >= m.aid.arrive) && (m.grid ? !m.outcome && now + Math.ceil(battle().targets[m.targetId].march * 0.65) < m.battleEnd : now < m.arrive));
   function issueField(kind, id, slot, formation, army, reference, now = g.clockNow()) {
     const b = battle(), target = b.targets[id];
     if (!b.large || !Object.hasOwn(b.targets, id) || !Number.isInteger(slot) || !["post", "aid"].includes(kind)) return "";
@@ -1320,6 +1471,7 @@ function fieldCommand(g, battle, complete) {
     const parent = attacks().find((m) => m.targetId === id && m.start === reference);
     if (kind === "post") {
       if (!ground(id)) return "只能驻防已占领的资源地";
+      if (attacks().some((m) => m.defense && m.targetId === id)) return "守城交战中，请改派增援";
       if (stationed(id).length >= 2) return "该地已有两支守备队";
     } else if (!canAid(parent, now)) return "会师窗口已关闭，请查看战况";
     const count2 = b.total(army), ration = marchFood(count2, target);
@@ -1340,6 +1492,7 @@ function fieldCommand(g, battle, complete) {
     };
     if (kind === "post") {
       p.percent = guardRate(count2);
+      defense.schedule(p, now);
       s.posts.push(p);
     } else {
       const m = parent, plan2 = m.supportPlan;
@@ -1349,8 +1502,9 @@ function fieldCommand(g, battle, complete) {
         Object.assign(m, next);
       }
       attachRelief(m.grid, p);
-      m.aid = p;
-      delete m.supportPlan;
+      if (m.aid) m.flank = p;
+      else m.aid = p;
+      if (!m.defense || m.flank) delete m.supportPlan;
     }
     s.wallet.food -= ration;
     remember(slot, formation, army);
@@ -1387,6 +1541,8 @@ function fieldCommand(g, battle, complete) {
     }
   }
   return {
+    defense,
+    defendPost: defense.defendPost,
     attacks,
     unitsOut,
     available,
@@ -2219,15 +2375,15 @@ const militaryTargets = config.targets;
 function currentNews(state, scope, now) {
   var _a;
   const { minutes, rotation } = config[scope];
-  const interval = minutes * 6e4;
-  const slot = Math.floor(now / interval), id = rotation[slot % rotation.length];
+  const interval2 = minutes * 6e4;
+  const slot = Math.floor(now / interval2), id = rotation[slot % rotation.length];
   if (!id) return null;
   return {
     ...config.events[id],
     id,
     scope,
     slot,
-    expires: (slot + 1) * interval,
+    expires: (slot + 1) * interval2,
     resolved: ((_a = state.newsResolved) == null ? void 0 : _a[scope]) === slot
   };
 }
@@ -2990,7 +3146,8 @@ function initGame(storage = { read: readSave, write: writeSave }, publish = true
     const changed = refreshDay(state.recruit, now);
     state.wallet.elite += gained;
     const recalled = game.field.releasePosts(now);
-    const healed = recover(state, now) || recalled;
+    const defense = game.field.defense.advance(now);
+    const healed = recover(state, now) || recalled || defense;
     if (gained || changed || healed) persist();
     return Boolean(gained || changed || healed);
   }
@@ -3568,19 +3725,18 @@ function initGame(storage = { read: readSave, write: writeSave }, publish = true
     return complete(due.map((m) => settleOne(m, now)).join(" ／ "));
   }
   function settleOne(mission, now) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f;
     delete mission.supportPlan;
-    const relief2 = ((_a = mission.aid) == null ? void 0 : _a.joinedRound) ? mission.aid : null;
-    const losses = mission.count - mission.player + (relief2 ? relief2.count - relief2.player : 0);
+    const forces = [mission, ...[mission.aid, mission.flank].filter((r) => r == null ? void 0 : r.joinedRound)];
+    const losses = forces.reduce((n, r) => n + r.count - r.player, 0);
     if (mission.army) {
       for (const id of combat2.unitIds) {
-        state.units[id] -= mission.army[id] - mission.playerUnits[id];
-        if (relief2) state.units[id] -= relief2.army[id] - relief2.playerUnits[id];
+        for (const r of forces) state.units[id] -= r.army[id] - r.playerUnits[id];
       }
     } else state.units.spear -= losses;
     const target = combat2.targets[mission.targetId];
     let conquest = "";
-    if (!mission.convoy && mission.outcome === "win" && target.yield && !Object.hasOwn(state.territory, mission.targetId)) {
+    if (!mission.defense && !mission.convoy && mission.outcome === "win" && target.yield && !Object.hasOwn(state.territory, mission.targetId)) {
       state.territory[mission.targetId] = mission.end;
       mission.conquest = "已占领";
       conquest = " · 资源地已占领";
@@ -3596,24 +3752,23 @@ function initGame(storage = { read: readSave, write: writeSave }, publish = true
       mission.conquest = target.veteran === "sanying" ? "首胜 · 濡须破阵" : "精英首胜";
       conquest += " · " + mission.conquest;
     }
-    if (((_b = mission.crossing) == null ? void 0 : _b.stage) === "final" && mission.outcome === "win" && ((_c = state.crossing) == null ? void 0 : _c.route) === mission.crossing.route && !state.crossing.cleared) {
+    if (((_a = mission.crossing) == null ? void 0 : _a.stage) === "final" && mission.outcome === "win" && ((_b = state.crossing) == null ? void 0 : _b.route) === mission.crossing.route && !state.crossing.cleared) {
       state.crossing.cleared = true;
       state.crossing.collected = mission.end;
       conquest += " · 横江粮船恢复通航";
     }
     state.wallet.troops -= losses;
     const kind = mission.targetId === "rival" ? "pk" : target.campaign ? "siege" : target.elite || mission.targetId === "shu-pass" ? "elite" : mission.targetId === "bandits" || target.level === 1 ? "newbie" : "ordinary";
-    casualties(state, mission, kind, mission.end);
-    if (relief2) casualties(state, relief2, kind, mission.end);
+    for (const r of forces) casualties(state, r, kind, mission.end);
     if (mission.road) {
       state.roadGrain += mission.road.grain;
       conquest += " · " + roadResult(mission);
     }
     if (mission.commander) {
-      const base = (mission.outcome === "win" ? 22 : 10) + (target.level || 0) * 3 + (target.campaign ? 10 : 0) + (((_d = mission.pact) == null ? void 0 : _d.xp) || 0);
-      const team = ((_e = mission.team) == null ? void 0 : _e.length) ? mission.team : [mission.commander];
-      const kills = relief2 ? mission.kills + relief2.kills : 0;
-      const share = (relief2 == null ? void 0 : relief2.joinedRound) ? Math.round(base * (kills ? 0.25 + 0.5 * relief2.kills / kills : 0.5)) : 0;
+      const base = (mission.outcome === "win" ? 22 : 10) + (target.level || 0) * 3 + (target.campaign ? 10 : 0) + (((_c = mission.pact) == null ? void 0 : _c.xp) || 0);
+      const team = ((_d = mission.team) == null ? void 0 : _d.length) ? mission.team : [mission.commander];
+      const kills = forces.reduce((n, r) => n + (r.kills || 0), 0);
+      let remaining2 = base;
       const credit = (force, list, points) => {
         force.awards = list.map((h, i) => {
           var _a2;
@@ -3622,18 +3777,25 @@ function initGame(storage = { read: readSave, write: writeSave }, publish = true
         force.xp = force.awards[0].xp;
         for (const h of force.awards) addExperience(h.index, h.xp);
       };
-      credit(mission, team, base - share);
-      if (relief2) credit(relief2, relief2.team, share);
+      for (const r of forces.slice(1)) {
+        const points = Math.round(base * (0.5 / forces.length + 0.5 * (kills ? r.kills / kills : 1 / forces.length)));
+        credit(r, r.team, points);
+        remaining2 -= points;
+      }
+      credit(mission, team, remaining2);
     }
+    if (mission.defense) conquest = " · " + game.field.defense.restore(mission, now);
     for (const [id, amount] of Object.entries(mission.loot)) state.wallet[id] += amount;
-    if (((_f = mission.convoy) == null ? void 0 : _f.route) === "ridge") state.ridgeCavalry = cavalryHeavy(mission);
+    if (((_e = mission.convoy) == null ? void 0 : _e.route) === "ridge") state.ridgeCavalry = cavalryHeavy(mission);
     if (mission.convoy && mission.outcome === "win" && state.bridge === "quiet") {
       state.bridge = "pending";
       conquest += " · 山雨断栈，请至汉中驿站议事";
     }
     dailyProgress("fought", now);
     state.reports = [mission, ...state.reports].slice(0, 12);
-    return (mission.slot >= 0 ? "队伍 " + (mission.slot + 1) + " · " : "") + (((_g = mission.convoy) == null ? void 0 : _g.name) || target.name) + " · " + combat2.outcomes[mission.outcome] + " · " + (relief2 ? "主力归营 " + mission.player + " · 援军归营 " + relief2.player + " 人" : mission.player ? "归营 " + mission.player + " 人" : "队伍已全军覆没") + conquest + (mission.commander ? " · " + mission.commander.name + "战功 +" + mission.xp : "") + (relief2 ? " · " + relief2.team[0].name + "战功 +" + relief2.xp : "") + " · 战报已存档";
+    if (mission.defense) return target.name + conquest + " · " + forces.map((r) => "队伍 " + (r.slot + 1) + " 损 " + (r.count - r.player) + " 人").join(" ／ ") + " · 战报已存档";
+    const relief2 = forces[1];
+    return (mission.slot >= 0 ? "队伍 " + (mission.slot + 1) + " · " : "") + (((_f = mission.convoy) == null ? void 0 : _f.name) || target.name) + " · " + combat2.outcomes[mission.outcome] + " · " + (relief2 ? "主力归营 " + mission.player + " · 援军归营 " + relief2.player + " 人" : mission.player ? "归营 " + mission.player + " 人" : "队伍已全军覆没") + conquest + (mission.commander ? " · " + mission.commander.name + "战功 +" + mission.xp : "") + (relief2 ? " · " + relief2.team[0].name + "战功 +" + relief2.xp : "") + " · 战报已存档";
   }
   const game = { get freight() {
     return freight$1;
@@ -3641,7 +3803,7 @@ function initGame(storage = { read: readSave, write: writeSave }, publish = true
     return saveAvailable;
   } };
   game.field = fieldCommand(game, () => combat2, complete);
-  for (const op of ["issueField", "recallPost", "saveLoadout"]) game[op] = game.field[op];
+  for (const op of ["issueField", "defendPost", "recallPost", "saveLoadout"]) game[op] = game.field[op];
   if (publish) globalThis.Sanguo = game;
   return game;
 }
@@ -4351,6 +4513,8 @@ function command(game, op, args, random, now = Date.now()) {
       return game.saveLoadout(...args);
     case "issueField":
       return game.issueField(...args, now);
+    case "defendPost":
+      return game.defendPost(args[0], now);
     case "recallPost":
       return game.recallPost(args[0], now);
     case "mobilize":

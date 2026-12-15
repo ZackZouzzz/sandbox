@@ -50,7 +50,8 @@ export function initBattleView() {
   const inWorld = target => Boolean(target.region || target.archived);
   const currentTarget = () => selections[mapMode==='town'?'town':region];
   const selectedRoute=()=>currentTarget()===convoySite&&routeId?g.scoutRoute(routeId):null;
-  const plannedTarget=()=>selectedRoute()||g.campaignTarget(currentTarget());
+  const siege=()=>field.attacks().find(m=>m.defense&&!m.outcome&&m.targetId===currentTarget());
+  const plannedTarget=()=>selectedRoute()||(siege()?field.defense.threat(currentTarget()):g.campaignTarget(currentTarget()));
   const label = target => (target.land||target.veteran) ? target.level+' 级'+target.kind : target.kind;
   function project([longitude,latitude], bounds=theatreBounds) {
     const [west,south,east,north] = bounds;
@@ -336,7 +337,7 @@ export function initBattleView() {
     const intelligence=document.getElementById('guard-scout');
     if(intelligence)intelligence.innerHTML=scout(plannedTarget());
     const element=document.getElementById('march-risk');
-    if (!element) return;
+    if (!element||siege()) return;
     const estimate=risk(plannedTarget());
     element.dataset.rating=estimate.level;
     element.textContent=estimate.text;
@@ -376,6 +377,7 @@ export function initBattleView() {
     return ' · 行粮 '+cost+(cost>state.wallet.food?'（粮草不足，先收割）':'');
   }
   function gridOffer(){
+    if(siege())return '';
     const site=plannedTarget();
     if(selectedRoute()||!acceptsGrid(site))return '';
     if(!canDeploy())return '<p class="hint">九宫出征需要一支三人出征队和至少 '+MIN_TROOPS+' 名士兵，须满足目标出征条件。</p>';
@@ -399,7 +401,7 @@ export function initBattleView() {
     ).join('')+'</div><div class="muster-shortcuts">'+button('一键最优配兵','suggest')+button('一键补满兵力','fill')+
     '</div><p class="hint">最优配兵按当前阵型和武将试算开局，补满则优先沿用现有配兵。</p></section>'+
     '<section class="muster-card"><h2 class="section-title">出征队伍 <small>可领 '+g.commandLimit(teamIds())+' 人</small></h2>'+teamControls()+bondPanel(teamIds().map(g.commandProfile),roster)+
-      '<details class="commander-details"><summary>查看武将技能与阵营</summary><p class="hint" id="commander-hint">'+commanderHint()+'</p></details><div id="field-actions">'+fieldControls()+'</div><button id="deploy-army" class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>'+(selectedRoute()?'押粮 40 · 确认发车':comparison.key===comparisonKey()?'以方案 '+(comparison.slot?'B':'A')+' 出征':'派队出征')+'</button><div id="grid-offer">'+gridOffer()+'</div></section>';
+      '<details class="commander-details"><summary>查看武将技能与阵营</summary><p class="hint" id="commander-hint">'+commanderHint()+'</p></details><div id="field-actions">'+fieldControls()+'</div><button id="deploy-army" '+(siege()?'hidden ':'')+'class="btn" data-battle="deploy" '+(canDeploy()?'':'disabled')+'>'+(selectedRoute()?'押粮 40 · 确认发车':comparison.key===comparisonKey()?'以方案 '+(comparison.slot?'B':'A')+' 出征':'派队出征')+'</button><div id="grid-offer">'+gridOffer()+'</div></section>';
   }
   function setup(now) {
     if (mapMode==='world' && !region) return overview(now);
@@ -408,6 +410,12 @@ export function initBattleView() {
     const target = plannedTarget();
     const locked = g.campaignLock(chosen,g.clockNow());
     const occupied = !route && Object.hasOwn(state.territory,chosen);
+    if(siege()){
+      const m=siege();
+      return heading('调兵驰援',target.name+'守城战')+fieldNote(m)+
+        '<p class="hint">来敌余 '+m.enemy+' 人 · '+rosterText(m.rounds.at(-1)?.enemyUnits||m.enemyArmy)+'。击溃敌方工兵队，下轮恢复城墙减伤。</p>'+
+        '<div class="muster-board">'+formationCard(target,{level:'even',text:'入场后独立布阵并下令，援军随战局结束归营。'})+muster()+'</div>'+reportList();
+    }
     const estimate = risk(target);
     const destination = target.region
       ? '<div class="land-detail"><span class="land-emblem '+(target.land||'campaign')+'" aria-hidden="true">'+(target.land?landTypes[target.land].sign:target.road?'令':route?'粮':'关')+'</span><div><small>'+label(target)+(occupied?' · 已占领':'')+'</small><strong>'+target.name+'</strong></div></div>'+
@@ -439,8 +447,8 @@ export function initBattleView() {
   function reportList() {
     return '<div class="section"><h2 class="section-title">战报回放</h2>'+
       (state.reports.length?'<div class="battle-reports">'+state.reports.map((report,index)=>
-        '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.slot>=0?'队伍 '+(report.slot+1)+' · ':'')+(report.grid?'九宫 · ':'')+(report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
-        formations[report.formation].name+' · '+report.rounds.length+' 回合 · '+(report.aid?.joinedRound?'主力损 '+(report.count-report.player)+' · 援军损 '+(report.aid.count-report.aid.player):'归营 '+report.player+' 人')+'</small></span><span>回放</span></button>'
+        '<button class="battle-report" data-report="'+index+'" id="report-'+index+'"><span><strong>'+(report.slot>=0?'队伍 '+(report.slot+1)+' · ':'')+(report.defense?'守城 · ':report.grid?'九宫 · ':'')+(report.joint?'双军合报 · ':'')+b.reportTarget(report).name+' · '+outcomes[report.outcome]+'</strong><small>'+
+        formations[report.formation].name+' · '+report.rounds.length+' 回合 · '+(report.defense?[report,report.aid,report.flank].filter(r=>r===report||r?.joinedRound).map(r=>(r.slot+1)+'队损 '+(r.count-r.player)).join(' · '):report.aid?.joinedRound?'主力损 '+(report.count-report.player)+' · 援军损 '+(report.aid.count-report.aid.player):'归营 '+report.player+' 人')+'</small></span><span>回放</span></button>'
       ).join('')+'</div>':'<p class="hint">第一次出征结束后可回看战斗。</p>')+'</div>';
   }
   function units(side, id, left, start) {
@@ -496,6 +504,14 @@ export function initBattleView() {
     const p = b.progress(report,report.grid?g.clockNow():now);
     if(report.aid&&p.phase==='march'&&report.frontArrival<=now)return heading('等待援军会师',targets[report.targetId].name)+'<p>主力已到达，援军预计 '+p.seconds+' 秒后赶到。</p>';
     if(report.grid){
+      if(report.defense){
+        const due=[report.aid,report.flank].find(r=>r&&r.arrive>g.clockNow());
+        return heading(targets[report.targetId].name+' · 守城战',report.outcome?outcomes[report.outcome]:'第 '+(report.rounds.length+1)+' 回合')+
+          '<p class="mission-time">驻军 '+report.player+' · 来敌 '+report.enemy+' 人 · '+(report.outcome?'整军结算中':p.seconds+' 秒后托管')+'</p>'+
+          '<p class="hint">首轮城墙减伤 20%，其后每轮开始时，敌工兵队存活会破墙。守胜且剩余至少 '+MIN_TROOPS+' 人的驻军留守，援军回城。失守保留领地。</p>'+
+          button(report.outcome?'守城战报':'进入守城战','grid-open',{main:true})+
+          (report.outcome?'':button(due?'立即托管（不等援军）':'托管剩余回合','grid-finish'));
+      }
       const gridTitle=p.phase==='march'?'九宫行军中':report.outcome?'九宫战斗 · '+outcomes[report.outcome]:'等待军令 · 第 '+(report.rounds.length+1)+' 回合';
       const info=p.phase==='march'?p.seconds+' 秒后抵达，届时可指挥作战':report.outcome?'我军余 '+(report.player+(report.aid?.player||0))+' 人 · 归营后结算':
         '主力 '+report.player+(report.aid?.joinedRound?' · 援军 '+report.aid.player:'')+' 人 · 敌军 '+report.enemy+' 人 · 余 '+p.seconds+' 秒后托管';
@@ -571,14 +587,14 @@ export function initBattleView() {
     const roster=army(),count=b.total(roster),cost=g.marchFood(count,plannedTarget());
     const reason=field.check(teamIds(),roster,formation);
     const locked=reason||state.wallet.food<cost;
-    const post=field.ground(id),existing=field.stationed(id).length;
+    const post=field.ground(id)&&!m?.defense,existing=field.stationed(id).length;
     return (reason?'<p class="hint">'+reason+'</p>':'')+
       button('保存本队阵型与配兵','save-loadout',{disabled:!!reason})+
-      (post?'<p class="field-note">可驻防 '+existing+'/2 队。抵达后，同战区新出征获攻击加成，每队 4%～10%，合计至多 20%。撤防后归还兵力。</p>'+
+      (post?'<p class="field-note">已驻防 '+existing+'/2 队。首次驻防抵达 60 秒后来敌，可提前迎敌，守城有实际兵损。同战区新出征获攻击加成，每队 4%～10%，合计至多 20%。撤防后归还兵力。</p>'+
         button((existing?'增驻':'驻防')+targets[id].name+' · 行粮 '+cost,'post',{disabled:!!locked||existing>=2}):'')+
       (canAid?'<p class="field-note">'+(m.grid?'':'本场将转为九宫指挥。')+'援军约 '+Math.ceil(targets[id].march*.65/1000)+' 秒抵达。两队各自布阵下令，分计战功和伤亡。会师首轮敌军先攻援军，之后轮换。提前结束则援军不参战。</p>'+
         '<button class="btn" data-battle="aid" data-choice="'+m.start+'" '+(locked?'disabled':'')+'>确认增援队伍 '+(m.slot+1)+' · 行粮 '+cost+'</button>':
-        m?'<p class="hint">此处已派兵，请改选目标或查看正在进行的战斗。</p>':'');
+        m?.defense?'<p class="hint">已有援军在途或战场已满，请查看守城战况。</p>':m?'<p class="hint">此处已派兵，请改选目标或查看正在进行的战斗。</p>':'');
   }
   function render(now) {
     if(replay)return replayPane();
@@ -717,5 +733,5 @@ export function initBattleView() {
     return p ? m.start+':'+p.phase+':'+(p.seconds??p.round) : (b.large?'setup'+desk.stamp(g.clockNow()):'setup');
   }
   if(b.large&&state.loadouts[currentExpedition()])formation=state.loadouts[currentExpedition()].formation;
-  globalThis.SanguoBattleView = {desk:desk.desk,watch,focusBattle,another,mapRegion:()=>mapMode==='world'?region:null,buildMarkers,selectMap,selectRegion,updateMap,updateSupply,render,pickTarget,pickFormation,pickExpedition,expeditionSlot:currentExpedition,updateCount,startReplay,openDetail,openComparisonTrial,audioState,control,tick};
+  globalThis.SanguoBattleView = {desk:desk.desk,fieldStamp:desk.stamp,watch,focusBattle,another,mapRegion:()=>mapMode==='world'?region:null,buildMarkers,selectMap,selectRegion,updateMap,updateSupply,render,pickTarget,pickFormation,pickExpedition,expeditionSlot:currentExpedition,updateCount,startReplay,openDetail,openComparisonTrial,audioState,control,tick};
 }

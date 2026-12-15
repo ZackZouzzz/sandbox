@@ -364,7 +364,13 @@ export function initInterface() {
       update(Date.now());
       return current();
     });
-    campaignView(report,send,current);
+    campaignView(report,send,current,null,report.defense?{
+      available:()=>g.field.freeSlot()>=0&&g.field.unitsOut().length<5&&g.field.canAid(current(),g.clockNow()),
+      open:()=>{
+        battle.another(targetId);switchTab('battle',true);
+        ($('field-actions')||pane).scrollIntoView({block:'center'});
+      }
+    }:null);
   }
   async function openReport(index,now) {
     if (!state.reports[index]) return;
@@ -437,6 +443,16 @@ export function initInterface() {
     expeditionEditor=true;switchTab('heroes',true);
   }
   async function handleButton(el){
+    if(el.dataset.fieldMeet||el.dataset.fieldFort||el.id==='fort-news'){
+      const serial=Number(el.dataset.watch==='meet'?el.dataset.reference:el.dataset.fieldMeet);
+      if(serial){
+        const msg=await g.defendPost(serial);
+        update(Date.now());if(msg)showMessage(msg);
+      }
+      const m=g.field.attacks().find(r=>r.defense&&(serial?r.postSerial===serial:r.start===Number(el.dataset.fieldFort||el.dataset.reference)));
+      if(m){battle.watch(m.start);switchTab('battle',true);enterGrid(m);}
+      return;
+    }
     if(el.dataset.fieldRecall){
       const msg=await g.recallPost(Number(el.dataset.fieldRecall));
       update(Date.now());if(msg)showMessage(msg);return;
@@ -712,7 +728,7 @@ export function initInterface() {
   setInterval(() => {
     const now = Date.now();
     const serverNow=g.clockNow();
-    const due=state.posts.some(p=>p.end&&p.end<=serverNow)||g.field.attacks().some(m=>
+    const due=g.field.defense.pending(serverNow)||state.posts.some(p=>p.end&&p.end<=serverNow)||g.field.attacks().some(m=>
       (m.grid&&!m.outcome?m.battleEnd:m.end)<=(combat.large||m.grid||g.cloud?serverNow:now));
     const creditDue=serverNow-state.recruit.cursor>=3600000;
     const day=Math.floor((serverNow+8*3600000)/86400000);
@@ -725,7 +741,7 @@ export function initInterface() {
           const message=await g.sync();
           if(old!==JSON.stringify(state))update(now);
           if(message)showMessage(message);
-        }).catch(()=>showMessage('云端同步暂缓')).finally(()=>{syncPending=false;nextCloudSync=Date.now()+(state.mission||state.hunt?.active||state.posts.some(p=>p.recall)?1000:10000);});
+        }).catch(()=>showMessage('云端同步暂缓')).finally(()=>{syncPending=false;nextCloudSync=Date.now()+(state.mission||state.hunt?.active||state.posts.some(p=>p.recall||p.raidAt-serverNow<=65000)?1000:10000);});
       }
     }else if(scheduled)void transact(()=>{
       const changed=g.reconcile(),result=g.settleBattle(combat.large||state.mission?.grid?serverNow:now);
@@ -748,7 +764,7 @@ export function initInterface() {
       if(!resourceBuildings.includes(id))return id+countdown(id,now);
       const stock=g.production(id,jobTime(now));
       return id+':'+stock.batches+':'+(stock.batches===storageBatches?0:Math.ceil((stock.end-jobTime(now))/1000));
-    }).join('|')+(state.mission&&!state.guideDone?'|'+Math.floor(jobTime(now)/1000):'');
+    }).join('|')+(state.posts.length?battle.fieldStamp(serverNow):'')+(state.mission&&!state.guideDone?'|'+Math.floor(jobTime(now)/1000):'');
     if (timer===lastTimer) return;
     lastTimer = timer;
     updateMarkers(now);

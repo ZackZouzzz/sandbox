@@ -10,6 +10,7 @@ export function command(game,op,args,random,now=Date.now()){
   switch(op){
     case 'saveLoadout':return game.saveLoadout(...args);
     case 'issueField':return game.issueField(...args,now);
+    case 'defendPost':return game.defendPost(args[0],now);
     case 'recallPost':return game.recallPost(args[0],now);
     case 'mobilize':case 'heal':case 'retrain':return game[op](...args);
     case 'enqueue':return game.enqueue(args[0],args[1],now);

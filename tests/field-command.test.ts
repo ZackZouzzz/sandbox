@@ -223,3 +223,137 @@ test('主力溃败时援军可独立指挥，敌军转向援军',()=>{
   expect(frames.flatMap((f:any)=>f.fx).some((x:any)=>x.t>=14)).toBe(true)
   expect(frames.flatMap((f:any)=>f.fx).some((x:any)=>x.t<7||x.a<7)).toBe(false)
 })
+
+const site='chengdu-fields'
+const postAt=(g:any,i:number,id=site,units=army)=>command(g,'issueField',['post',id,i,'square',units,0],dice,t)
+
+test('烽火预警、提前迎敌与撤防互斥，旧驻军首次上线补发预警',()=>{
+  const g=start()
+  postAt(g,0)
+  const p=g.state.posts[0]
+  expect(p.raidAt-p.arrive).toBe(60000)
+  expect(g.defendPost(p.serial,p.arrive-1)).toBe('')
+  delete p.raidAt
+  const h=openGame(g.state),now=t+86400000
+  h.reconcile(now)
+  expect(h.state.posts[0].raidAt).toBe(now+60000)
+  expect(h.state.mission).toBeNull()
+  expect(command(h,'defendPost',[p.serial],dice,now)).toContain('来袭')
+  expect(h.recallPost(p.serial,now)).toBe('')
+  expect(h.defendPost(p.serial,now)).toBe('')
+  expect(h.field.coverage(site,now).percent).toBe(0)
+  expect(h.issueField('post',site,2,'square',army,0,now)).toContain('交战')
+  expect(h.field.unitsOut()).toHaveLength(1)
+  expect(g.recallPost(p.serial,p.arrive)).toBeTruthy()
+  g.reconcile(now)
+  expect(g.state.mission).toBeNull()
+  expect(g.state.posts).toHaveLength(0)
+})
+
+test('两支驻军交战中再调一队，分阵、兵力、击退和战功守恒，回放不重算',()=>{
+  let g=start()
+  g.state.territory['qishan-quarry']=t-10000
+  const id='qishan-quarry'
+  postAt(g,0,id);postAt(g,1,id)
+  const due=g.state.posts[0].raidAt
+  attack(g,4,'bandits',due-1)
+  const original=g.state.mission
+  g.reconcile(due-1)
+  expect(g.state.wings).toHaveLength(0)
+  g.reconcile(due)
+  const m=g.state.wings[0]
+  expect(g.state.mission).toBe(original)
+  expect(g.field.unitsOut()).toHaveLength(3)
+  expect(m.opponent.name).toBe('破垒重营')
+  expect(m.grid.opening.field.wall).toBe(true)
+  expect(g.issueGrid(orders(m,due),due)).toBeTruthy()
+  expect(m.rounds[0].field).toContain('城墙减伤')
+  expect(campaignTrace(m.grid).some((f:any)=>f.fx.some((v:any)=>v.reason.includes('城墙减伤')))).toBe(true)
+  const previous=JSON.stringify(m.grid.frames)
+  expect(g.issueField('aid',id,2,'crane',army,m.start,due+1)).toContain('增援')
+  expect(g.issueField('aid',id,3,'wedge',army,m.start,due+2)).toContain('关闭')
+  const now=m.flank.arrive,s=campaignState(m.grid,now)
+  expect(s.units).toHaveLength(28)
+  expect(G.front(s)).toBe(3)
+  expect(s.round).toBe(2)
+  const cmd:any=orders(m,now)
+  cmd.flank={...G.order(s,0,3),slots:s.units.slice(21).map((u:any)=>u.slot),ultimate:false}
+  expect(g.issueGrid(cmd,now-1)).toBe('')
+  expect(g.issueGrid({...cmd,flank:cmd.aid},now)).toBe('')
+  expect(g.issueGrid({...cmd,flank:undefined},now)).toBe('')
+  expect(g.issueGrid(cmd,now)).toBeTruthy()
+  expect(g.issueGrid(cmd,now)).toBe('')
+  expect(JSON.stringify(m.grid.frames.filter((f:any)=>f.round===1))).toBe(previous)
+  expect(m.rounds[1].flank).toBeTruthy()
+  g=openGame(g.state)
+  const live=g.state.wings[0]
+  if(!live.outcome)g.issueGrid({start:live.start,round:3,finish:true},now+1)
+  expect(live.outcome).toBe('win')
+  const before=g.state.wallet.stone
+  g.settleBattle(live.end)
+  const r=g.state.reports[0],all=[r,r.aid,r.flank]
+  expect(g.state.wallet.stone).toBe(before+r.loot.stone)
+  expect(g.state.mission.start).toBe(original.start)
+  expect(g.state.mission.rounds).toHaveLength(0)
+  expect(all.reduce((n,r)=>n+r.kills,0)).toBe(r.opponent.troops-r.enemy)
+  expect(all.reduce((n,r)=>n+r.xp,0)).toBe(31)
+  for(const squad of all){
+    expect(squad.awards).toHaveLength(3)
+    const c=squad.casualties
+    expect(c.light+c.heavy+c.dead).toBe(squad.count-squad.player)
+    expect(squad.player).toBe(total(squad.playerUnits))
+    const post=g.state.posts.find((p:any)=>p.slot===squad.slot)
+    if(squad.held)expect(post.army).toEqual(squad.playerUnits)
+    else expect(post).toBeUndefined()
+  }
+  expect(g.field.busy(slot(2))).toBe('')
+  expect(g.state.wallet.troops).toBe(10000-all.reduce((n,r)=>n+r.count-r.player,0))
+  expect(total(g.state.units)).toBe(g.state.wallet.troops)
+  expect(total(g.field.available())).toBe(g.state.wallet.troops-1800-g.state.posts.reduce((n:number,p:any)=>n+p.count,0))
+  const frames=campaignTrace(r.grid)
+  expect(frames.every((f:any)=>f.snap.units.length===(f.round===1?21:28))).toBe(true)
+  const h=openGame(g.state)
+  expect(h.settleBattle(live.end+1)).toBe('')
+  expect(h.state.wallet).toEqual(g.state.wallet)
+  expect(h.state.heroProgress).toEqual(g.state.heroProgress)
+  expect(JSON.stringify(campaignTrace(h.state.reports[0].grid))).toBe(JSON.stringify(frames))
+})
+test('离线只补一次守城，胜后幸存者仍锁定，撤防重派不能跳过休整',()=>{
+  const g=start()
+  postAt(g,0)
+  const now=t+86400000
+  g.reconcile(now);g.settleBattle(now)
+  const r=g.state.reports[0]
+  expect(r.grid.timeout).toBe(true)
+  expect(r.outcome).toBe('win')
+  expect(r.kills).toBe(r.opponent.troops-r.enemy)
+  expect(g.state.posts).toHaveLength(1)
+  const p=g.state.posts[0]
+  expect(p.count).toBe(r.player)
+  expect(p.raidAt).toBe(now+960000)
+  expect(g.field.busy(slot(0))).toBeTruthy()
+  expect(g.defendPost(p.serial,now)).toBe('')
+  g.reconcile(now);g.settleBattle(now)
+  expect(g.state.reports).toHaveLength(1)
+  g.recallPost(p.serial,now+1);g.reconcile(now+4000)
+  g.issueField('post',site,0,'square',army,0,now+4100)
+  expect(g.defendPost(g.state.posts[0].serial,now+16000)).toBe('')
+})
+test('小队失守后保留土地，迟到的援军没有兵损和奖励',()=>{
+  const g=start()
+  postAt(g,0,site,{spear:300,horse:0,bow:0,engineer:0})
+  const p=g.state.posts[0],time=p.arrive
+  g.defendPost(p.serial,time)
+  const m=g.state.mission
+  g.issueField('aid',site,1,'crane',army,m.start,time+1)
+  finish(g,m,time+2)
+  g.settleBattle(m.end)
+  expect(m.outcome).toBe('loss')
+  expect(m.aid.awards).toBeUndefined()
+  expect(m.aid.casualties).toBeUndefined()
+  expect(m.loot).toEqual({})
+  expect(g.state.posts).toHaveLength(0)
+  expect(g.state.territory[site]).toBe(t-100000)
+  expect(g.state.wallet.troops).toBe(9700+m.player)
+  expect(g.field.available()).toEqual(g.state.units)
+})

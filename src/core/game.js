@@ -317,7 +317,8 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     const changed=refreshDay(state.recruit,now);
     state.wallet.elite+=gained;
     const recalled=game.field.releasePosts(now);
-    const healed=recover(state,now)||recalled;
+    const defense=game.field.defense.advance(now);
+    const healed=recover(state,now)||recalled||defense;
     if(gained||changed||healed)persist();
     return Boolean(gained||changed||healed);
   }
@@ -828,17 +829,16 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
   }
   function settleOne(mission,now) {
     delete mission.supportPlan;
-    const relief=mission.aid?.joinedRound?mission.aid:null;
-    const losses = mission.count-mission.player+(relief?relief.count-relief.player:0);
+    const forces=[mission,...[mission.aid,mission.flank].filter(r=>r?.joinedRound)];
+    const losses=forces.reduce((n,r)=>n+r.count-r.player,0);
     if (mission.army) {
       for (const id of combat.unitIds) {
-        state.units[id] -= mission.army[id]-mission.playerUnits[id];
-        if(relief)state.units[id]-=relief.army[id]-relief.playerUnits[id];
+        for(const r of forces)state.units[id]-=r.army[id]-r.playerUnits[id];
       }
     } else state.units.spear -= losses;
     const target = combat.targets[mission.targetId];
     let conquest = '';
-    if (!mission.convoy && mission.outcome==='win' && target.yield && !Object.hasOwn(state.territory,mission.targetId)) {
+    if (!mission.defense && !mission.convoy && mission.outcome==='win' && target.yield && !Object.hasOwn(state.territory,mission.targetId)) {
       state.territory[mission.targetId] = mission.end;
       mission.conquest = '已占领';
       conquest = ' · 资源地已占领';
@@ -861,8 +861,7 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     state.wallet.troops -= losses;
     const kind=mission.targetId==='rival'?'pk':target.campaign?'siege':target.elite||mission.targetId==='shu-pass'?'elite':
       mission.targetId==='bandits'||target.level===1?'newbie':'ordinary';
-    casualties(state,mission,kind,mission.end);
-    if(relief)casualties(state,relief,kind,mission.end);
+    for(const r of forces)casualties(state,r,kind,mission.end);
     if(mission.road){
       state.roadGrain+=mission.road.grain;
       conquest+=' · '+roadResult(mission);
@@ -871,16 +870,21 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
       const base=(mission.outcome==='win'?22:10)+(target.level||0)*3+(target.campaign?10:0)+(mission.pact?.xp||0);
       const team=mission.team?.length?mission.team:[mission.commander];
       // One XP pool: split half equally, half by actual casualties inflicted.
-      const kills=relief?mission.kills+relief.kills:0;
-      const share=relief?.joinedRound?Math.round(base*(kills ? .25+.5*relief.kills/kills:.5)):0;
+      const kills=forces.reduce((n,r)=>n+(r.kills||0),0);
+      let remaining=base;
       const credit=(force,list,points)=>{
         force.awards=list.map((h,i)=>({index:h.index,name:h.name,xp:(i?Math.floor(points/2):points)+(mission.road?.merit||0)}));
         force.xp=force.awards[0].xp;
         for(const h of force.awards)addExperience(h.index,h.xp);
       };
-      credit(mission,team,base-share);
-      if(relief)credit(relief,relief.team,share);
+      for(const r of forces.slice(1)){
+        const points=Math.round(base*(.5/forces.length+.5*(kills?r.kills/kills:1/forces.length)));
+        credit(r,r.team,points);
+        remaining-=points;
+      }
+      credit(mission,team,remaining);
     }
+    if(mission.defense)conquest=' · '+game.field.defense.restore(mission,now);
     for (const [id,amount] of Object.entries(mission.loot)) state.wallet[id] += amount;
     if(mission.convoy?.route==='ridge')state.ridgeCavalry=cavalryHeavy(mission);
     if(mission.convoy && mission.outcome==='win' && state.bridge==='quiet'){
@@ -889,13 +893,15 @@ export function initGame(storage={read:readSave,write:writeSave}, publish=true, 
     }
     dailyProgress('fought',now);
     state.reports = [mission,...state.reports].slice(0,12);
+    if(mission.defense)return target.name+conquest+' · '+forces.map(r=>'队伍 '+(r.slot+1)+' 损 '+(r.count-r.player)+' 人').join(' ／ ')+' · 战报已存档';
+    const relief=forces[1];
     return (mission.slot>=0?'队伍 '+(mission.slot+1)+' · ':'')+(mission.convoy?.name||target.name)+' · '+combat.outcomes[mission.outcome]+
       ' · '+(relief?'主力归营 '+mission.player+' · 援军归营 '+relief.player+' 人':mission.player?'归营 '+mission.player+' 人':'队伍已全军覆没')+conquest+
       (mission.commander?' · '+mission.commander.name+'战功 +'+mission.xp:'')+(relief?' · '+relief.team[0].name+'战功 +'+relief.xp:'')+' · 战报已存档';
   }
   const game = {get freight(){return freight;},syncRules,mobilize,freeBeds,quote,enqueue,heal,healCost,refill,retrain,restorePlan,marchFood,startJourney,journeyOrder,wearRelic,marchGrid,issueGrid,weeklyGrid,weeklyOrder,orderedOfficers,expeditionTeams,saveExpeditionTeam,choosePreparationTeam,assignedPreparationTeam,militaryNews,resolveNews,eastWeek,weeklyFight,officerGrowth,commandGrowth,campaignTarget,crossingOrder,collectPreparation,savePreparation,adjustPreparation,confirmPreparation,trainPreparation,preparationBatch,commandLimit,commandText,production,supplyPeriod,scoutRoute,convoyUnlocked,startConvoy,chooseBridge,restore,clockNow,exchange,reconcile,probabilities,alliance,resources,buildings,maxBuildingLevel,heroes,tasks,state,canAfford,jobSpec,troopCap,work,upgrade,draw,station,heroRecord,development,develop,commandProfile,guideStep,guideAct,finishGuide,showRecovery,deploy,settleBattle,controlled,regionalEvents,regionalPact,chooseRegionPact,frontPreference,frontPlan,expeditionGoals,claimExpedition,campaignLock,supplyYield,supply,collectSupply,get saveAvailable(){return saveAvailable;}};
   game.field=fieldCommand(game,()=>combat,complete);
-  for(const op of ['issueField','recallPost','saveLoadout'])game[op]=game.field[op];
+  for(const op of ['issueField','defendPost','recallPost','saveLoadout'])game[op]=game.field[op];
   if(publish)globalThis.Sanguo=game;
   return game;
 }

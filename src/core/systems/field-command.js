@@ -1,5 +1,6 @@
 import {attachRelief,campaignGrid} from './grid-campaign'
 import {acceptsGrid} from './grid-field'
+import {cityDefense} from './defense'
 import {marchFood} from './mobilization'
 
 // All soldiers remain on the city ledger until losses are booked on return.
@@ -8,7 +9,7 @@ export function fieldCommand(g,battle,complete){
   const s=g.state
   const attacks=()=>[s.mission,...s.wings].filter(Boolean)
   const posts=()=>s.posts
-  const unitsOut=()=>[...attacks().flatMap(m=>m.aid?[m,m.aid]:[m]),...posts(),
+  const unitsOut=()=>[...attacks().flatMap(m=>[m,m.aid,m.flank].filter(Boolean)),...posts(),
     ...Object.values(s.hunt?.reservations||{})]
   function available(){
     const stock={...s.units}
@@ -58,7 +59,8 @@ export function fieldCommand(g,battle,complete){
   }
   const ground=id=>Object.hasOwn(s.territory,id)&&!!battle().targets[id]?.yield&&!battle().targets[id].archived
   const stationed=id=>posts().filter(p=>p.targetId===id&&!p.recall)
-  const canAid=(m,now)=>!!(m&&m.supportPlan&&!m.aid&&
+  const defense=cityDefense(g,battle,attacks,stationed,guardRate,complete)
+  const canAid=(m,now)=>!!(m&&m.supportPlan&&(!m.aid||m.defense&&!m.flank&&now>=m.aid.arrive)&&
     (m.grid?!m.outcome&&now+Math.ceil(battle().targets[m.targetId].march*.65)<m.battleEnd:now<m.arrive))
   function issueField(kind,id,slot,formation,army,reference,now=g.clockNow()){
     const b=battle(),target=b.targets[id]
@@ -69,6 +71,7 @@ export function fieldCommand(g,battle,complete){
     const parent=attacks().find(m=>m.targetId===id&&m.start===reference)
     if(kind==='post'){
       if(!ground(id))return '只能驻防已占领的资源地'
+      if(attacks().some(m=>m.defense&&m.targetId===id))return '守城交战中，请改派增援'
       if(stationed(id).length>=2)return '该地已有两支守备队'
     }else if(!canAid(parent,now))return '会师窗口已关闭，请查看战况'
     const count=b.total(army),ration=marchFood(count,target)
@@ -77,7 +80,7 @@ export function fieldCommand(g,battle,complete){
     const p={kind,slot,targetId:id,team:ids.map(g.commandProfile),formation,army:{...army},count,ration,
       start:now,arrive:now+travel,serial:++s.fieldSerial}
     if(kind==='post'){
-      p.percent=guardRate(count);s.posts.push(p)
+      p.percent=guardRate(count);defense.schedule(p,now);s.posts.push(p)
     }else{
       const m=parent,plan=m.supportPlan
       if(!m.grid){
@@ -87,7 +90,9 @@ export function fieldCommand(g,battle,complete){
         Object.assign(m,next)
       }
       attachRelief(m.grid,p)
-      m.aid=p;delete m.supportPlan
+      if(m.aid)m.flank=p
+      else m.aid=p
+      if(!m.defense||m.flank)delete m.supportPlan
     }
     s.wallet.food-=ration;remember(slot,formation,army)
     return complete('队伍 '+(slot+1)+(kind==='post'?' 驻防':' 增援')+target.name+' · 行粮 −'+ration)
@@ -120,6 +125,6 @@ export function fieldCommand(g,battle,complete){
       m.supportPlan=m.grid?{}:{bonus,target:{...target}}
     }
   }
-  return {attacks,unitsOut,available,busy,slotFor,freeSlot,remember,check,saveLoadout,coverage,ground,stationed,
+  return {defense,defendPost:defense.defendPost,attacks,unitsOut,available,busy,slotFor,freeSlot,remember,check,saveLoadout,coverage,ground,stationed,
     canAid,issueField,recallPost,releasePosts,orderBlock,register}
 }

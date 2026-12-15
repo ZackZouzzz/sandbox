@@ -26,7 +26,7 @@ export function fieldRules(b,target,team,army,formation,bonus,pact){
 // Calculate once from the opening positions and live troop counts for this turn.
 // Commanders provide grid tactics; only faction and troop bonuses come from formation.
 export function fieldRound(s,force=0){
-  const f=force?s.aidField:s.field,turn=s.round,army=fieldArmy(s,0,force),enemy=fieldArmy(s,1)
+  const f=force===3?s.flankField:force?s.aidField:s.field,turn=s.round,army=fieldArmy(s,0,force),enemy=fieldArmy(s,1)
   const formation=f.formation,enemyFormation=roundFormation(f.site,turn)
   const tactic=tacticAt(f.land,turn,army)
   const water=f.site.seal?towerOrder(s):f.site.weekly?weeklyTactic(f.site.weekly,turn,f.army,army,formation):
@@ -48,8 +48,10 @@ export function fieldRound(s,force=0){
         tags:factors.filter(([,v])=>v).map(([n,v])=>n+signed(Math.round(v)))}]
     }))
   })
-  return {multipliers,guard:bonuses.guard,enemyFormation,event,
-    label:f.terrain.name+' · 敌'+f.formationNames[enemyFormation]+(event?' · '+event.label+(event.met?(event.percent?'减至'+signed(event.percent):'已破'):event.percent?signed(event.percent):''):'')}
+  const wall=f.wall&&(turn===1||!s.units[13].hp)
+  const fort=f.wall?(wall?'城墙减伤20%':'敌工兵破墙')+' · ':''
+  return {multipliers,guard:bonuses.guard,enemyFormation,event,wall,
+    label:fort+f.terrain.name+' · 敌'+f.formationNames[enemyFormation]+(event?' · '+event.label+(event.met?(event.percent?'减至'+signed(event.percent):'已破'):event.percent?signed(event.percent):''):'')}
 }
 export function fieldHit(s,mods,a,t,tags){
   const row=mods.multipliers[a.side][a.type]
